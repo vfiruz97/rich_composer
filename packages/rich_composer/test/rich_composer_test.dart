@@ -259,6 +259,45 @@ void main() {
       expect(sent, hasLength(1));
     }, variant: TargetPlatformVariant.desktop());
 
+    testWidgets('Shift+Enter does not submit', (tester) async {
+      final sent = <RichValue>[];
+      final c = RichComposerController(text: 'hi');
+      addTearDown(c.dispose);
+      await tester.pumpWidget(
+        app(RichComposer(controller: c, autofocus: true, onSubmit: sent.add)),
+      );
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      expect(sent, isEmpty);
+      expect(c.text, 'hi');
+    }, variant: TargetPlatformVariant.desktop());
+
+    testWidgets('detected links can be part of the submitted value', (
+      tester,
+    ) async {
+      final sent = <RichValue>[];
+      final c = RichComposerController(
+        features: const [LinkFeature(detect: true)],
+        text: 'see http://a.b',
+      );
+      addTearDown(c.dispose);
+      await tester.pumpWidget(
+        app(
+          RichComposer(
+            controller: c,
+            autofocus: true,
+            submitDetected: true,
+            onSubmit: sent.add,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(sent.single.entities.single.type, TypeIds.link);
+    }, variant: TargetPlatformVariant.desktop());
+
     testWidgets('Enter does not submit on mobile by default', (tester) async {
       final sent = <RichValue>[];
       final c = RichComposerController(text: 'hi');

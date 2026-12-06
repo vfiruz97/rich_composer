@@ -7,6 +7,7 @@ environment:
 workspace:
   - packages/rich_composer_core
   - packages/rich_composer
+  - packages/rich_composer/example
 
 dev_dependencies:
   lints: ^5.0.0

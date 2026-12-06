@@ -18,7 +18,7 @@ import 'basic_styles.dart' show InputRuleIds;
 ///
 /// ```dart
 /// RichComposerController(
-///   features: const [...ComposerFeature.defaults, QuoteFeature()],
+///   features: [...ComposerFeature.defaults, const QuoteFeature()],
 /// );
 /// controller.toggle(TypeIds.quote); // the line with the caret
 /// ```

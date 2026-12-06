@@ -74,6 +74,7 @@ class RichComposer extends StatefulWidget {
     this.textCapitalization = TextCapitalization.sentences,
     this.inputFormatters,
     this.contentInsertionConfiguration,
+    this.submitDetected = false,
   });
 
   /// Holds the value. Create one to read the text, format it or set features.
@@ -178,6 +179,10 @@ class RichComposer extends StatefulWidget {
   /// Formatters applied to typed text before entities are reconciled.
   final List<TextInputFormatter>? inputFormatters;
 
+  /// Whether entities found by detectors, such as typed web addresses, are
+  /// part of the value given to [onSubmit].
+  final bool submitDetected;
+
   /// Receives images and other files inserted from the keyboard or the
   /// clipboard. The composer does not handle them itself.
   final ContentInsertionConfiguration? contentInsertionConfiguration;
@@ -255,9 +260,10 @@ class RichComposerState extends State<RichComposer> {
   void submit() {
     final c = controller;
     if (c.isBlank) return;
+    final whole = widget.submitDetected ? c.valueWithDetected : c.richValue;
     final value = widget.trimOnSubmit
-        ? trimValue(c.richValue, c.registry.types)
-        : c.richValue;
+        ? trimValue(whole, c.registry.types)
+        : whole;
     widget.onSubmit?.call(value);
     if (widget.clearOnSubmit) c.clear();
   }

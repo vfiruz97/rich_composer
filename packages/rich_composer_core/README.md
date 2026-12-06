@@ -33,7 +33,12 @@ assert(checkInvariants(value, registry).isEmpty);
 - `applyEntity`, `removeType`, `clearFormatting`, `coverageOf`,
   `insertFragment`, `sliceValue`, `trimValue`: formatting operations.
 - `TextEdit.diff`: derives one edit from an old and a new string.
-- `EntitiesJsonCodec`: the canonical wire format.
+- `EntitiesJsonCodec`: the canonical, lossless wire format.
+- `HtmlCodec`: lossless HTML, plus `HtmlCodec.foreign()` for HTML written by
+  other programs.
+- `MarkdownCodec`: chat-flavoured Markdown.
+- `InputRule`, `DelimiterRule`, `LineStartRule`: Markdown-style typing rules.
+- `Detector`: ranges that are found in the text instead of stored.
 
 The engine has no built-in knowledge of any type. `StandardTypes` is an
 optional set of definitions (bold, link, mention and so on) that clients and

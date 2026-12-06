@@ -18,7 +18,7 @@ import 'basic_styles.dart' show InputRuleIds;
 ///
 /// ```dart
 /// RichComposerController(
-///   features: const [...ComposerFeature.defaults, CodeBlockFeature()],
+///   features: [...ComposerFeature.defaults, const CodeBlockFeature()],
 /// );
 /// controller.toggle(TypeIds.codeBlock, data: {'language': 'dart'});
 /// ```
