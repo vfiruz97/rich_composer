@@ -4,6 +4,7 @@ description: >-
   as mentions, trigger-based suggestions and a selection toolbar, built on a
   stock TextField.
 version: 0.1.0
+repository: https://github.com/vfiruz97/rich_composer/tree/main/packages/rich_composer
 resolution: workspace
 
 environment:

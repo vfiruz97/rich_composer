@@ -12,3 +12,6 @@ Initial release.
 - Keyboard shortcuts and Markdown typing rules, each removable.
 - In-app rich copy and paste with paste and copy handler hooks.
 - Painted decorations: rounded backgrounds, token pills, quote bar.
+- Codec output from the controller with `encode` and `decode`, and
+  `submitDetected` to send detected links.
+- Example app with three screens.
