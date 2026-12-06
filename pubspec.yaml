@@ -1,0 +1,11 @@
+name: rich_composer_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.6.0
+
+workspace:
+  - packages/rich_composer_core
+
+dev_dependencies:
+  lints: ^5.0.0
