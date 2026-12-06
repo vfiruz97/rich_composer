@@ -61,6 +61,33 @@ A pull request is ready when:
 Keep pull requests small. A feature and an unrelated refactor are two pull
 requests.
 
+## Contributing with an AI agent
+
+AI agents are welcome here, and the repository is set up for them.
+
+- `AGENTS.md` is the single rulebook. Tools that read `AGENTS.md` pick it up
+  on their own; Claude Code gets it through `CLAUDE.md`. If your tool reads
+  neither, tell it to read `AGENTS.md` before anything else.
+- The recipes in `.claude/skills/` are plain Markdown. Claude Code runs them
+  by name (`verify`, `add-feature`, `add-codec`, `visual-check`,
+  `release`); any other agent can be pointed at the file. The table in
+  `AGENTS.md` says which one fits which job.
+- You are responsible for what your agent produces. Read the diff before
+  you open the pull request, and run `tool/check.sh` yourself.
+- Say in the pull request that an agent was used, and keep the
+  `Co-Authored-By` trailer it adds to commits.
+- The pull request must say what was actually verified. An agent's "tests
+  pass" covers a fake clipboard and a simulated keyboard, not a real device;
+  if nobody looked at the screen, write that.
+- Agents do not commit to `main`, merge into it, tag, or publish. Those are
+  the maintainer's steps.
+
+A good first prompt for an agent:
+
+> Read AGENTS.md. Then follow .claude/skills/add-feature/SKILL.md to add
+> <what you want>. Work on a branch from develop, run tool/check.sh, and
+> report what you verified and what you did not.
+
 ## Compatibility
 
 The packages follow semantic versioning. While the version is `0.x`, a

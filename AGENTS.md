@@ -134,6 +134,52 @@ refactor on the side. Public API changes are breaking changes; see
 
 **Ask when the rules and the request disagree.** Do not pick one silently.
 
+## Skills
+
+A skill is a step-by-step recipe for a recurring job. Each is a plain
+Markdown file, so any agent or person can follow it. Claude Code loads them
+by name; with any other tool, open the file and follow it from the top.
+
+| When you are about to | Read and follow |
+| --- | --- |
+| Commit, open a pull request, or say whether the project is green | `.claude/skills/verify/SKILL.md` |
+| Add a style, token, block, typing rule, detector or toolbar action | `.claude/skills/add-feature/SKILL.md` |
+| Add a wire format, or change what a codec reads or writes | `.claude/skills/add-codec/SKILL.md` |
+| Change anything that is drawn, or confirm behaviour in the running app | `.claude/skills/visual-check/SKILL.md` |
+| Prepare a version for the maintainer to publish | `.claude/skills/release/SKILL.md` |
+
+If no skill fits, follow the rules in this file and say in your report that
+you worked without a recipe. When a job comes up a second time, add a skill
+for it: a folder under `.claude/skills/` with a `SKILL.md` that starts with
+`name` and `description` front matter, written as steps and checklists.
+
+## What an agent may and may not do
+
+An agent may, without asking: read anything, edit files on `develop` or a
+branch cut from it, run `tool/check.sh` and the test suites, build and run
+the example, and run `pub publish --dry-run`.
+
+An agent asks first before: committing, pushing, opening a pull request,
+adding a dependency, changing public API, changing a behaviour listed in
+`docs/decisions.md`, or deleting or loosening a test.
+
+An agent never: commits to `main`, merges into `main`, pushes a tag,
+publishes to pub.dev, or bypasses a check.
+
+## A change from start to finish
+
+1. Read this file, then the part of `docs/architecture.md` for the code you
+   will touch, then search `docs/decisions.md` for the behaviour.
+2. Pick the skill from the table above.
+3. Start from `develop`: `git checkout develop && git pull`, then cut
+   `feature/<name>`, `fix/<name>` or `docs/<name>`.
+4. Write the failing test first, then the change.
+5. Update the doc comments, the README, `CHANGELOG.md` under
+   `## Unreleased`, and `docs/decisions.md` if you chose a behaviour.
+6. Run `tool/check.sh`; for anything drawn, run the visual check.
+7. Report: what changed, what was verified and how, what was not verified,
+   and anything you decided that the maintainer should confirm.
+
 ## Where things go
 
 | You want to | Put it in |
