@@ -84,13 +84,15 @@ abstract class StylerLookup {
 ///
 /// The tree contains exactly the characters of the text, in order, which is
 /// what lets a stock text field keep its caret, selection and IME handling.
-/// Entities without a registered styler render as plain text.
+/// Entities without a registered styler render as plain text. [composing] is
+/// underlined and [highlight] is drawn like an inactive selection.
 TextSpan buildRichSpan({
   required RichValue value,
   required StylerLookup stylers,
   required RichComposerTheme theme,
   TextStyle? style,
   TextRange composing = TextRange.empty,
+  TextRange highlight = TextRange.empty,
   List<Entity> extra = const [],
 }) {
   final text = value.text;
@@ -106,7 +108,11 @@ TextSpan buildRichSpan({
     for (final e in extra)
       if (stylers.stylerOf(e.type) != null) e,
   ];
-  if (entities.isEmpty && !hasComposing) {
+  final hasHighlight =
+      highlight.isValid &&
+      !highlight.isCollapsed &&
+      highlight.end <= text.length;
+  if (entities.isEmpty && !hasComposing && !hasHighlight) {
     return TextSpan(text: text, style: style);
   }
   if (extra.isNotEmpty) entities.sort(Entity.compare);
@@ -121,6 +127,11 @@ TextSpan buildRichSpan({
     cuts
       ..add(composing.start)
       ..add(composing.end);
+  }
+  if (hasHighlight) {
+    cuts
+      ..add(highlight.start)
+      ..add(highlight.end);
   }
   final offsets = cuts.toList()..sort();
 

@@ -343,7 +343,12 @@ void main() {
         features: const [BasicStylesFeature(shortcuts: false)],
       );
       expect(c.registry.shortcuts, isEmpty);
-      expect(RichComposerController().registry.shortcuts, hasLength(4));
+      expect(
+        RichComposerController(features: const [BasicStylesFeature()])
+            .registry
+            .shortcuts,
+        hasLength(4),
+      );
     });
 
     test('can be replaced on a live controller; entities stay stored', () {

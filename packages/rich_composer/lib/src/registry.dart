@@ -2,6 +2,7 @@ import 'package:rich_composer_core/rich_composer_core.dart';
 
 import 'feature.dart';
 import 'span_builder.dart';
+import 'toolbar_item.dart';
 
 /// Everything the features of one controller have registered.
 ///
@@ -26,6 +27,14 @@ class ComposerRegistry implements FeatureRegistry, StylerLookup {
   final Map<String, ComposerCommand> _commands = {};
   final Map<ComposerShortcut, ComposerCommand> _shortcuts = {};
   final List<ChangeInterceptor> _interceptors = [];
+  final Map<String, ToolbarItem> _toolbarItems = {};
+
+  /// The toolbar items, sorted by [ToolbarItem.order].
+  List<ToolbarItem> get toolbarItems =>
+      _toolbarItems.values.toList()..sort((a, b) => a.order.compareTo(b.order));
+
+  @override
+  void toolbarItem(ToolbarItem item) => _toolbarItems[item.id] = item;
 
   /// The registered commands by id.
   Map<String, ComposerCommand> get commands => Map.unmodifiable(_commands);

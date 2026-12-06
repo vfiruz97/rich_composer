@@ -113,6 +113,29 @@ class RichComposerController extends TextEditingController {
   Set<String>? _pending;
   bool _applying = false;
   _SpanCache? _spanCache;
+  TextRange? _highlight;
+
+  /// The id of the toolbar item whose panel is open, or null.
+  ///
+  /// Setting it asks the toolbar to replace its buttons with that item's
+  /// panel, for example the link editor. It needs a non-empty selection.
+  ///
+  /// ```dart
+  /// controller.toolbarPanel.value = TypeIds.link;
+  /// ```
+  final ValueNotifier<String?> toolbarPanel = ValueNotifier<String?>(null);
+
+  /// A range drawn like an inactive selection, or null.
+  ///
+  /// Toolbar panels set it so the user still sees what will be changed while
+  /// another field, such as the URL input, has the focus.
+  TextRange? get highlightRange => _highlight;
+  set highlightRange(TextRange? range) {
+    if (range == _highlight) return;
+    _highlight = range;
+    _spanCache = null;
+    notifyListeners();
+  }
 
   // ---- features ----
 
@@ -130,6 +153,18 @@ class RichComposerController extends TextEditingController {
 
   /// What the features registered: types, stylers, commands and shortcuts.
   ComposerRegistry get registry => _registry;
+
+  /// The registered feature of type [T], or null.
+  ///
+  /// ```dart
+  /// final link = controller.feature<LinkFeature>();
+  /// ```
+  T? feature<T extends ComposerFeature>() {
+    for (final f in _features) {
+      if (f is T) return f;
+    }
+    return null;
+  }
 
   // ---- read ----
 
@@ -558,6 +593,7 @@ class RichComposerController extends TextEditingController {
       theme: theme,
       style: style,
       composing: composing,
+      highlight: _highlight ?? TextRange.empty,
     );
     _spanCache = _SpanCache(span, style, theme, composing);
     return span;
@@ -567,6 +603,7 @@ class RichComposerController extends TextEditingController {
   void dispose() {
     _history.dispose();
     _changes.close();
+    toolbarPanel.dispose();
     super.dispose();
   }
 }

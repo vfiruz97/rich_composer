@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Colours and text styles used by the composer's default stylers.
@@ -21,20 +22,29 @@ class RichComposerTheme extends ThemeExtension<RichComposerTheme> {
     required this.accentColor,
     required this.monospaceFontFamily,
     required this.monospaceFontFamilyFallback,
+    required this.codeBackgroundColor,
+    required this.spoilerColor,
+    required this.inactiveSelectionColor,
     this.typeStyles = const {},
   });
 
   /// The defaults derived from [theme].
-  factory RichComposerTheme.fallback(ThemeData theme) => RichComposerTheme(
-    accentColor: theme.colorScheme.primary,
-    monospaceFontFamily: 'monospace',
-    monospaceFontFamilyFallback: const [
-      'Menlo',
-      'Consolas',
-      'Roboto Mono',
-      'Courier New',
-    ],
-  );
+  factory RichComposerTheme.fallback(ThemeData theme) {
+    final scheme = theme.colorScheme;
+    return RichComposerTheme(
+      accentColor: scheme.primary,
+      monospaceFontFamily: 'monospace',
+      monospaceFontFamilyFallback: const [
+        'Menlo',
+        'Consolas',
+        'Roboto Mono',
+        'Courier New',
+      ],
+      codeBackgroundColor: scheme.onSurface.withValues(alpha: 0.08),
+      spoilerColor: scheme.onSurface.withValues(alpha: 0.2),
+      inactiveSelectionColor: scheme.onSurface.withValues(alpha: 0.16),
+    );
+  }
 
   /// The theme registered on the ambient [Theme], or the fallback.
   static RichComposerTheme of(BuildContext context) {
@@ -52,6 +62,15 @@ class RichComposerTheme extends ThemeExtension<RichComposerTheme> {
   /// Fallback families for monospace text.
   final List<String> monospaceFontFamilyFallback;
 
+  /// Background of inline code.
+  final Color codeBackgroundColor;
+
+  /// Tint that marks spoiler text while editing.
+  final Color spoilerColor;
+
+  /// Background of the remembered selection while a toolbar panel has focus.
+  final Color inactiveSelectionColor;
+
   /// Extra style merged over a type's default rendering, keyed by type id.
   ///
   /// ```dart
@@ -64,12 +83,19 @@ class RichComposerTheme extends ThemeExtension<RichComposerTheme> {
     Color? accentColor,
     String? monospaceFontFamily,
     List<String>? monospaceFontFamilyFallback,
+    Color? codeBackgroundColor,
+    Color? spoilerColor,
+    Color? inactiveSelectionColor,
     Map<String, TextStyle>? typeStyles,
   }) => RichComposerTheme(
     accentColor: accentColor ?? this.accentColor,
     monospaceFontFamily: monospaceFontFamily ?? this.monospaceFontFamily,
     monospaceFontFamilyFallback:
         monospaceFontFamilyFallback ?? this.monospaceFontFamilyFallback,
+    codeBackgroundColor: codeBackgroundColor ?? this.codeBackgroundColor,
+    spoilerColor: spoilerColor ?? this.spoilerColor,
+    inactiveSelectionColor:
+        inactiveSelectionColor ?? this.inactiveSelectionColor,
     typeStyles: typeStyles ?? this.typeStyles,
   );
 
@@ -79,6 +105,17 @@ class RichComposerTheme extends ThemeExtension<RichComposerTheme> {
     final pick = t < 0.5 ? this : other;
     return pick.copyWith(
       accentColor: Color.lerp(accentColor, other.accentColor, t),
+      codeBackgroundColor: Color.lerp(
+        codeBackgroundColor,
+        other.codeBackgroundColor,
+        t,
+      ),
+      spoilerColor: Color.lerp(spoilerColor, other.spoilerColor, t),
+      inactiveSelectionColor: Color.lerp(
+        inactiveSelectionColor,
+        other.inactiveSelectionColor,
+        t,
+      ),
     );
   }
 
@@ -87,31 +124,22 @@ class RichComposerTheme extends ThemeExtension<RichComposerTheme> {
       other is RichComposerTheme &&
       other.accentColor == accentColor &&
       other.monospaceFontFamily == monospaceFontFamily &&
-      _listEquals(
+      other.codeBackgroundColor == codeBackgroundColor &&
+      other.spoilerColor == spoilerColor &&
+      other.inactiveSelectionColor == inactiveSelectionColor &&
+      listEquals(
         other.monospaceFontFamilyFallback,
         monospaceFontFamilyFallback,
       ) &&
-      _mapEquals(other.typeStyles, typeStyles);
+      mapEquals(other.typeStyles, typeStyles);
 
   @override
-  int get hashCode =>
-      Object.hash(accentColor, monospaceFontFamily, typeStyles.length);
-}
-
-bool _listEquals<T>(List<T> a, List<T> b) {
-  if (identical(a, b)) return true;
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
-}
-
-bool _mapEquals<K, V>(Map<K, V> a, Map<K, V> b) {
-  if (identical(a, b)) return true;
-  if (a.length != b.length) return false;
-  for (final key in a.keys) {
-    if (!b.containsKey(key) || a[key] != b[key]) return false;
-  }
-  return true;
+  int get hashCode => Object.hash(
+    accentColor,
+    monospaceFontFamily,
+    codeBackgroundColor,
+    spoilerColor,
+    inactiveSelectionColor,
+    typeStyles.length,
+  );
 }

@@ -5,7 +5,12 @@ import 'package:rich_composer_core/rich_composer_core.dart';
 
 import 'controller.dart';
 import 'features/basic_styles.dart';
+import 'features/clear_formatting.dart';
+import 'features/code.dart';
+import 'features/link.dart';
+import 'features/spoiler.dart';
 import 'span_builder.dart';
+import 'toolbar_item.dart';
 
 /// One capability of the composer, such as basic styles or mentions.
 ///
@@ -50,7 +55,13 @@ abstract class ComposerFeature {
   const ComposerFeature();
 
   /// The features a controller uses when none are given.
-  static List<ComposerFeature> get defaults => const [BasicStylesFeature()];
+  static List<ComposerFeature> get defaults => const [
+    BasicStylesFeature(),
+    CodeFeature(),
+    SpoilerFeature(),
+    LinkFeature(),
+    ClearFormattingFeature(),
+  ];
 
   /// Unique id of the feature. Two features with the same id cannot be
   /// registered on one controller.
@@ -71,6 +82,10 @@ abstract class FeatureRegistry {
 
   /// Binds a key combination to [command]. The command is registered too.
   void shortcut(ComposerShortcut shortcut, ComposerCommand command);
+
+  /// Adds a button to the selection toolbar. Items are sorted by
+  /// [ToolbarItem.order]; a divider separates each hundred.
+  void toolbarItem(ToolbarItem item);
 
   /// Registers a hook that can rewrite or veto every change. Interceptors
   /// run in registration order, before the controller's `onBeforeChange`.
