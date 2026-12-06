@@ -133,5 +133,5 @@ Not built yet, by agreement. Each is a reasonable next feature.
 - An option to count offsets in code points instead of UTF-16 code units.
 - A language label and syntax highlighting for code blocks.
 - Collapsed quotes.
-- Continuous integration.
+- A CI job on the minimum supported Flutter version.
 - Windows and Linux runner folders for the example.

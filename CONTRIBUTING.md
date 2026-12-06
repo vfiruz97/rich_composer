@@ -47,7 +47,8 @@ and publishes. Nobody commits to `main` directly.
 
 A pull request is ready when:
 
-- [ ] `tool/check.sh` ends with `All checks passed.`
+- [ ] `tool/check.sh` ends with `All checks passed.` CI runs the same script
+      on every pull request and must be green.
 - [ ] New behaviour has tests, at the level `AGENTS.md` asks for.
 - [ ] New public API has doc comments with a short sample.
 - [ ] `CHANGELOG.md` of each touched package has an entry under

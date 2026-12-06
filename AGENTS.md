@@ -217,6 +217,7 @@ Work here is welcome; check `docs/decisions.md` for the reasoning first.
 - Only the web build in a dark theme has been checked by eye. Android, iOS,
   macOS, Windows, Linux, a real IME and the real system clipboard have not.
 - The example has no Windows or Linux runner folders yet.
-- There is no CI. `tool/check.sh` is the gate.
+- CI runs `tool/check.sh` on Linux with the stable channel only. The minimum
+  Flutter version in the pubspec is not exercised.
 - No syntax highlighting or language label for code blocks.
 - No HTML on the system clipboard without an app-supplied `copyHandler`.
