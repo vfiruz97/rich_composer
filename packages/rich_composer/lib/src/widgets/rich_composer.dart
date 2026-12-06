@@ -10,6 +10,7 @@ import '../feature.dart';
 import '../suggestions.dart';
 import '../toolbar_item.dart';
 import 'context_menu.dart';
+import 'decorations.dart';
 import 'shortcuts.dart';
 import 'suggestions_host.dart';
 import 'toolbar_host.dart';
@@ -369,8 +370,18 @@ class RichComposerState extends State<RichComposer> {
       onEditingComplete: submitsFromKeyboard ? () {} : null,
       onSubmitted: submitsFromKeyboard ? (_) => submit() : null,
       decoration:
-          widget.decoration ?? InputDecoration(hintText: widget.placeholder),
+          widget.decoration ??
+          InputDecoration(
+            hintText: widget.placeholder,
+            // Room for the quote bar and block panels beside the text.
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 12,
+            ),
+          ),
     );
+
+    final decorated = RichDecorations(controller: controller, child: field);
 
     Widget body = RichToolbarHost(
       controller: controller,
@@ -384,7 +395,7 @@ class RichComposerState extends State<RichComposer> {
         focusNode: _focusNode,
         placement: widget.suggestionPlacement,
         builder: widget.suggestionsBuilder,
-        child: field,
+        child: decorated,
       ),
     );
     final hosted = body;

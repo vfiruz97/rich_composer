@@ -191,6 +191,8 @@ class RichComposerController extends TextEditingController {
       StreamController<RichChange>.broadcast(sync: true);
 
   Set<String>? _pending;
+  Map<String, Map<String, Object?>> _pendingData = const {};
+  int _decorationLayers = 0;
   bool _applying = false;
   _SpanCache? _spanCache;
   TextRange? _highlight;
@@ -411,7 +413,20 @@ class RichComposerController extends TextEditingController {
         return StyleState.disabled;
       }
     }
+    if (type.kind == EntityKind.block) {
+      final on =
+          _blockAt(typeId, caret) != null ||
+          (_pending?.contains(typeId) ?? false);
+      return on ? StyleState.on : StyleState.off;
+    }
     return stylesAt().contains(typeId) ? StyleState.on : StyleState.off;
+  }
+
+  Entity? _blockAt(String typeId, int caret) {
+    for (final e in _rich.entities) {
+      if (e.type == typeId && e.start <= caret && caret <= e.end) return e;
+    }
+    return null;
   }
 
   // ---- formatting ----
@@ -425,6 +440,31 @@ class RichComposerController extends TextEditingController {
     final state = stateOf(typeId);
     if (state == StyleState.disabled) return;
     final s = _selection;
+    if (s.isCollapsed &&
+        _registry.types.typeOf(typeId).kind == EntityKind.block) {
+      // A block always covers whole lines: toggle it for the caret's line.
+      final start = lineStartOf(_rich.text, s.start);
+      final end = lineEndOf(_rich.text, s.start);
+      if (start < end) {
+        setStyle(
+          typeId,
+          state != StyleState.on,
+          range: TextRange(start: start, end: end),
+          data: data,
+        );
+        return;
+      }
+      if (_blockAt(typeId, s.start) != null) return;
+      // An empty line cannot hold an entity yet; the block starts with the
+      // next typed character.
+      final pending = _pending ?? _inheritedAt(s.start);
+      _pending = pending.contains(typeId)
+          ? (pending.toSet()..remove(typeId))
+          : {...pending, typeId};
+      _pendingData = {typeId: data};
+      notifyListeners();
+      return;
+    }
     if (s.isCollapsed) {
       final pending = _pending ?? _inheritedAt(s.start);
       _pending = pending.contains(typeId)
@@ -542,7 +582,16 @@ class RichComposerController extends TextEditingController {
       }
     }
     for (final id in styles) {
-      result = applyEntity(result, Entity(id, from, to), types, force: false);
+      // Already there, for example a block that grew with the new line.
+      if (result.entities.any((e) => e.type == id && e.covers(from, to))) {
+        continue;
+      }
+      result = applyEntity(
+        result,
+        Entity(id, from, to, _pendingData[id] ?? const {}),
+        types,
+        force: false,
+      );
     }
     return result;
   }
@@ -860,6 +909,13 @@ class RichComposerController extends TextEditingController {
         composing = TextRange.empty;
       }
     }
+    if (!isComposing &&
+        edit.isInsertion &&
+        edit.replacement == '\n' &&
+        _leaveBlock(edit.start)) {
+      return;
+    }
+
     RichValue next;
     final copied = _copied;
     if (!isComposing &&
@@ -925,6 +981,35 @@ class RichComposerController extends TextEditingController {
     }
   }
 
+  /// A line break typed on the empty last line of a block ends the block
+  /// there instead of adding another line to it. This is how the caret
+  /// leaves a quote or a code block.
+  bool _leaveBlock(int at) {
+    final text = _rich.text;
+    if (at == 0 || text.codeUnitAt(at - 1) != 0x0A || !isLineEnd(text, at)) {
+      return false;
+    }
+    final types = _registry.types;
+    for (final e in _rich.entities) {
+      if (e.end != at || types.typeOf(e.type).kind != EntityKind.block) {
+        continue;
+      }
+      _commit(
+        RichValue(text, [
+          for (final other in _rich.entities)
+            if (!identical(other, e))
+              other
+            else if (at - 1 > e.start)
+              e.moved(e.start, at - 1),
+        ]),
+        TextSelection.collapsed(offset: at),
+        ChangeCause.input,
+      );
+      return true;
+    }
+    return false;
+  }
+
   /// Runs the typing rules on the text before [caret]. The rewrite is its
   /// own undo step, so one undo brings back the characters as typed.
   bool _applyInputRules(int caret) {
@@ -938,10 +1023,15 @@ class RichComposerController extends TextEditingController {
         TextSelection.collapsed(offset: result.caret),
         ChangeCause.command,
       );
-      if (result.endedTypes.isNotEmpty) {
+      if (result.endedTypes.isNotEmpty || result.startedTypes.isNotEmpty) {
         final inherited = _inheritedAt(selection.start);
-        if (inherited.any(result.endedTypes.contains)) {
-          _pending = inherited..removeAll(result.endedTypes);
+        if (result.startedTypes.isNotEmpty ||
+            inherited.any(result.endedTypes.contains)) {
+          _pending = inherited
+            ..removeAll(result.endedTypes)
+            ..addAll(result.startedTypes.keys);
+          _pendingData = result.startedTypes;
+          notifyListeners();
         }
       }
       return true;
@@ -1144,6 +1234,20 @@ class RichComposerController extends TextEditingController {
     style: style,
   );
 
+  /// Tells the controller that a `RichDecorations` widget paints entity
+  /// backgrounds, so the text itself is drawn without them. Call
+  /// [detachDecorations] when the widget goes away.
+  void attachDecorations() {
+    _decorationLayers++;
+    _spanCache = null;
+  }
+
+  /// Reverses [attachDecorations].
+  void detachDecorations() {
+    _decorationLayers--;
+    _spanCache = null;
+  }
+
   @override
   TextSpan buildTextSpan({
     required BuildContext context,
@@ -1169,6 +1273,7 @@ class RichComposerController extends TextEditingController {
       composing: composing,
       highlight: _highlight ?? TextRange.empty,
       trigger: _trigger.value?.range ?? TextRange.empty,
+      decorationFallback: _decorationLayers == 0,
     );
     _spanCache = _SpanCache(span, style, theme, composing);
     return span;

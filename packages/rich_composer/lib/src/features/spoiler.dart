@@ -29,8 +29,9 @@ class SpoilerFeature extends ComposerFeature {
     registry.entityType(
       StandardTypes.spoiler,
       styler: SpanStyler.build(
-        (base, entity, theme) =>
-            base.copyWith(backgroundColor: theme.spoilerColor),
+        (base, entity, theme) => base,
+        decoration: (entity, theme) =>
+            EntityDecoration(color: theme.spoilerColor),
       ),
     );
     final command = ComposerCommand.toggle(TypeIds.spoiler);

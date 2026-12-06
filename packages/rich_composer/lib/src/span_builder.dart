@@ -16,13 +16,17 @@ abstract class SpanStyler {
   const SpanStyler();
 
   /// A styler that merges a fixed [style] over the text.
-  const factory SpanStyler.style(TextStyle style) = _FixedStyler;
+  const factory SpanStyler.style(
+    TextStyle style, {
+    EntityDecorationBuilder? decoration,
+  }) = _FixedStyler;
 
   /// A styler computed from the entity and the theme.
   const factory SpanStyler.build(
     TextStyle Function(TextStyle base, Entity entity, RichComposerTheme theme)
-    builder,
-  ) = _BuilderStyler;
+    builder, {
+    EntityDecorationBuilder? decoration,
+  }) = _BuilderStyler;
 
   /// Returns [base] with this entity's styling applied.
   ///
@@ -33,6 +37,14 @@ abstract class SpanStyler {
   /// What a screen reader says for the entity instead of its raw text, or
   /// null to read the text. Tokens use it, for example `mention Ann`.
   String? semanticsLabel(Entity entity) => null;
+
+  /// A background drawn behind [entity]: a rounded shape for inline text,
+  /// or a full-width panel with a bar for a block. Null for none.
+  ///
+  /// Decorations are painted by `RichDecorations`, which `RichComposer`
+  /// includes. Without it, an inline decoration falls back to a plain
+  /// rectangular text background.
+  EntityDecoration? decoration(Entity entity, RichComposerTheme theme) => null;
 
   /// Returns [base] with [decoration] added to the decorations it has.
   static TextStyle combineDecoration(
@@ -49,8 +61,14 @@ abstract class SpanStyler {
 }
 
 class _FixedStyler extends SpanStyler {
-  const _FixedStyler(this.style);
+  const _FixedStyler(this.style, {EntityDecorationBuilder? decoration})
+    : decorationBuilder = decoration;
   final TextStyle style;
+  final EntityDecorationBuilder? decorationBuilder;
+
+  @override
+  EntityDecoration? decoration(Entity entity, RichComposerTheme theme) =>
+      decorationBuilder?.call(entity, theme);
 
   @override
   TextStyle apply(TextStyle base, Entity entity, RichComposerTheme theme) {
@@ -65,12 +83,74 @@ class _FixedStyler extends SpanStyler {
 }
 
 class _BuilderStyler extends SpanStyler {
-  const _BuilderStyler(this.builder);
+  const _BuilderStyler(this.builder, {EntityDecorationBuilder? decoration})
+    : decorationBuilder = decoration;
   final TextStyle Function(TextStyle, Entity, RichComposerTheme) builder;
+  final EntityDecorationBuilder? decorationBuilder;
+
+  @override
+  EntityDecoration? decoration(Entity entity, RichComposerTheme theme) =>
+      decorationBuilder?.call(entity, theme);
 
   @override
   TextStyle apply(TextStyle base, Entity entity, RichComposerTheme theme) =>
       builder(base, entity, theme);
+}
+
+/// Builds the decoration of one entity.
+typedef EntityDecorationBuilder = EntityDecoration? Function(
+  Entity entity,
+  RichComposerTheme theme,
+);
+
+/// A background painted behind an entity.
+///
+/// ```dart
+/// SpanStyler.style(
+///   const TextStyle(fontWeight: FontWeight.w600),
+///   decoration: (entity, theme) => EntityDecoration(
+///     color: theme.accentColor.withValues(alpha: 0.12),
+///     radius: 999,
+///   ),
+/// );
+/// ```
+class EntityDecoration {
+  /// A rounded background that hugs the text, line by line.
+  const EntityDecoration({
+    this.color,
+    this.radius = 4,
+    this.padding = const EdgeInsets.symmetric(horizontal: 2),
+  }) : fullWidth = false,
+       barColor = null,
+       barWidth = 0;
+
+  /// A panel across the full width of the field, from the first line of the
+  /// entity to its last, with an optional bar on the leading edge.
+  const EntityDecoration.block({
+    this.color,
+    this.barColor,
+    this.barWidth = 3,
+    this.radius = 6,
+    this.padding = const EdgeInsets.symmetric(horizontal: 8),
+  }) : fullWidth = true;
+
+  /// The fill colour, or null for none.
+  final Color? color;
+
+  /// Corner radius.
+  final double radius;
+
+  /// How far the shape extends beyond the text.
+  final EdgeInsets padding;
+
+  /// Whether the shape spans the width of the field.
+  final bool fullWidth;
+
+  /// Colour of the bar on the leading edge of a block.
+  final Color? barColor;
+
+  /// Width of the bar.
+  final double barWidth;
 }
 
 /// Looks up how to render entity types. Implemented by the controller's
@@ -91,6 +171,9 @@ abstract class StylerLookup {
 /// Entities without a registered styler render as plain text. [composing] is
 /// underlined, [highlight] is drawn like an inactive selection and [trigger]
 /// (the text a suggestion pick will replace) in a faded accent colour.
+///
+/// With [decorationFallback] an inline [EntityDecoration] becomes a plain
+/// text background; pass false when `RichDecorations` paints them.
 TextSpan buildRichSpan({
   required RichValue value,
   required StylerLookup stylers,
@@ -100,6 +183,7 @@ TextSpan buildRichSpan({
   TextRange highlight = TextRange.empty,
   TextRange trigger = TextRange.empty,
   List<Entity> extra = const [],
+  bool decorationFallback = true,
 }) {
   final text = value.text;
   final base = style ?? const TextStyle();
@@ -171,7 +255,16 @@ TextSpan buildRichSpan({
                   .compareTo(stylers.priorityOf(b.type)),
             ));
       for (final e in ordered) {
-        segment = stylers.stylerOf(e.type)!.apply(segment, e, theme);
+        final styler = stylers.stylerOf(e.type)!;
+        segment = styler.apply(segment, e, theme);
+        if (decorationFallback) {
+          final decoration = styler.decoration(e, theme);
+          if (decoration != null &&
+              !decoration.fullWidth &&
+              decoration.color != null) {
+            segment = segment.copyWith(backgroundColor: decoration.color);
+          }
+        }
         final override = theme.typeStyles[e.type];
         if (override != null) segment = segment.merge(override);
         if (e.start == from && e.end == to) {

@@ -1,0 +1,377 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:rich_composer/rich_composer.dart';
+
+extension on RichComposerController {
+  void type(String s) {
+    for (final ch in s.split('')) {
+      final at = selection.isValid ? selection.start : text.length;
+      value = TextEditingValue(
+        text: text.replaceRange(at, selection.isValid ? selection.end : at, ch),
+        selection: TextSelection.collapsed(offset: at + 1),
+      );
+    }
+  }
+
+  void caret(int offset) => selection = TextSelection.collapsed(offset: offset);
+}
+
+Entity quote(int s, int e) => Entity(TypeIds.quote, s, e);
+
+RichComposerController make({RichValue? value, String? text}) =>
+    RichComposerController(
+      value: value,
+      text: text,
+      features: [
+        ...ComposerFeature.defaults,
+        const QuoteFeature(),
+        const CodeBlockFeature(),
+        MentionFeature<String>(
+          search: (q) => const ['Ann'],
+          toToken: (s) => TokenData(display: '@$s'),
+        ),
+      ],
+    );
+
+void main() {
+  group('toggle', () {
+    test('wraps the line with the caret, and unwraps it', () {
+      final c = make(text: 'one\ntwo\nthree')..caret(5);
+      expect(c.stateOf(TypeIds.quote), StyleState.off);
+      c.toggle(TypeIds.quote);
+      expect(c.entities, [quote(4, 7)]);
+      expect(c.stateOf(TypeIds.quote), StyleState.on);
+      expect(c.selection, const TextSelection.collapsed(offset: 5));
+      c.toggle(TypeIds.quote);
+      expect(c.entities, isEmpty);
+    });
+
+    test('a selection wraps every line it touches', () {
+      final c = make(text: 'one\ntwo\nthree');
+      c.selection = const TextSelection(baseOffset: 2, extentOffset: 5);
+      c.toggle(TypeIds.quote);
+      expect(c.entities, [quote(0, 7)]);
+      c.selection = const TextSelection(baseOffset: 5, extentOffset: 6);
+      c.toggle(TypeIds.quote);
+      expect(c.entities, [quote(0, 3)], reason: 'one line taken out');
+    });
+
+    test('on an empty line the block starts with the next character', () {
+      final c = make(text: 'one\n')..caret(4);
+      c.toggle(TypeIds.quote);
+      expect(c.entities, isEmpty);
+      expect(c.stateOf(TypeIds.quote), StyleState.on);
+      c.type('hi');
+      expect(c.richValue, RichValue('one\nhi', [quote(4, 6)]));
+    });
+  });
+
+  group('line breaks', () {
+    test('continue the block; one on its empty last line ends it', () {
+      final c = make(value: RichValue('q', [quote(0, 1)]))..caret(1);
+      c.type('\n');
+      c.type('r');
+      expect(c.richValue, RichValue('q\nr', [quote(0, 3)]));
+      c.type('\n');
+      expect(c.richValue, RichValue('q\nr\n', [quote(0, 4)]));
+      c.type('\n');
+      expect(
+        c.richValue,
+        RichValue('q\nr\n', [quote(0, 3)]),
+        reason: 'no new line; the empty one left the quote',
+      );
+      expect(c.selection, const TextSelection.collapsed(offset: 4));
+      expect(c.stateOf(TypeIds.quote), StyleState.off);
+      c.type('out');
+      expect(c.richValue, RichValue('q\nr\nout', [quote(0, 3)]));
+    });
+  });
+
+  group('typing rules', () {
+    test('> starts a quote', () {
+      final c = make();
+      c.type('> hi');
+      expect(c.richValue, RichValue('hi', [quote(0, 2)]));
+      c.undo();
+      c.undo();
+      expect(c.richValue, RichValue('> '));
+    });
+
+    test('> before existing text wraps the line', () {
+      final c = make(text: 'hello')..caret(0);
+      c.type('> ');
+      expect(c.richValue, RichValue('hello', [quote(0, 5)]));
+      expect(c.selection, const TextSelection.collapsed(offset: 0));
+    });
+
+    test('Markdown still works inside a quote', () {
+      final c = make();
+      c.type('> a **b**');
+      expect(
+        c.richValue,
+        RichValue('a b', [quote(0, 3), Entity(TypeIds.bold, 2, 3)]),
+      );
+    });
+
+    test('a fence starts a code block with its language', () {
+      final c = make();
+      c.type('```dart x = 1;');
+      expect(
+        c.richValue,
+        RichValue('x = 1;', [
+          Entity(TypeIds.codeBlock, 0, 6, {'language': 'dart'}),
+        ]),
+      );
+      c.type('\ny');
+      expect(c.entities.single.end, 8);
+    });
+
+    test('a fence inside a quote stays literal', () {
+      final c = make();
+      c.type('> a\n``` ');
+      expect(c.richValue, RichValue('a\n``` ', [quote(0, 6)]));
+    });
+
+    test('rules can be removed', () {
+      final c = RichComposerController(
+        features: const [QuoteFeature(markdown: false)],
+      );
+      c.type('> a');
+      expect(c.richValue, RichValue('> a'));
+    });
+  });
+
+  group('code block', () {
+    RichComposerController block() =>
+        make(value: RichValue('x = 1;', [Entity(TypeIds.codeBlock, 0, 6)]))
+          ..caret(6);
+
+    test('holds plain text only', () {
+      final c = block();
+      c.type(' **a** @');
+      expect(c.entities, [Entity(TypeIds.codeBlock, 0, 14)]);
+      expect(c.activeTrigger.value, isNull);
+      c.selection = const TextSelection(baseOffset: 0, extentOffset: 3);
+      expect(c.stateOf(TypeIds.bold), StyleState.disabled);
+      expect(c.stateOf(TypeIds.link), StyleState.disabled);
+    });
+
+    test('wrapping styled text removes the styles', () {
+      final c = make(value: RichValue('ab', [Entity(TypeIds.bold, 0, 1)]))
+        ..caret(1);
+      c.toggle(TypeIds.codeBlock, data: {'language': 'js'});
+      expect(c.entities, [
+        Entity(TypeIds.codeBlock, 0, 2, {'language': 'js'}),
+      ]);
+    });
+
+    test('the language can be changed', () {
+      final c = block();
+      expect(c.setCodeLanguage('dart'), isTrue);
+      expect(c.codeBlockAt()!.data, {'language': 'dart'});
+      c.setCodeLanguage(null);
+      expect(c.codeBlockAt()!.data, isEmpty);
+      c.richValue = RichValue('x');
+      expect(c.setCodeLanguage('dart'), isFalse);
+    });
+  });
+
+  test('links are off inside a quote', () {
+    final c = make(value: RichValue('quoted', [quote(0, 6)]));
+    c.selection = const TextSelection(baseOffset: 0, extentOffset: 3);
+    expect(c.stateOf(TypeIds.link), StyleState.disabled);
+    expect(c.stateOf(TypeIds.bold), StyleState.off);
+  });
+
+  test('blocks survive every codec', () {
+    final c = make(
+      value: RichValue('a\nq1\nq2\nx = 1;', [
+        quote(2, 7),
+        Entity(TypeIds.bold, 2, 4),
+        Entity(TypeIds.codeBlock, 8, 14, {'language': 'dart'}),
+      ]),
+    );
+    expect(
+      c.encode(const MarkdownCodec()),
+      'a\n> **q1**\n> q2\n```dart\nx = 1;\n```',
+    );
+    for (final RichCodec<Object?> codec in const [
+      EntitiesJsonCodec(),
+      HtmlCodec(),
+      MarkdownCodec(),
+    ]) {
+      final other = make()..decode(codec, c.encode(codec));
+      expect(other.richValue, c.richValue, reason: codec.id);
+    }
+  });
+
+  group('decorations', () {
+    Future<RichComposerController> pump(
+      WidgetTester tester,
+      RichValue value, {
+      bool composer = true,
+      ThemeData? theme,
+    }) async {
+      final c = make(value: value);
+      addTearDown(c.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(40),
+              child: composer
+                  ? RichComposer(controller: c)
+                  : TextField(controller: c, maxLines: null),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      return c;
+    }
+
+    /// The text area in the coordinates the layer paints in.
+    Rect fieldRect(WidgetTester tester) => tester
+        .getRect(find.byType(EditableText))
+        .shift(-tester.getTopLeft(find.byType(RichDecorations)));
+
+    RenderObject layer(WidgetTester tester) => tester.renderObject(
+      find
+          .descendant(
+            of: find.byType(RichDecorations),
+            matching: find.byType(CustomPaint),
+          )
+          .first,
+    );
+
+    List<TextSpan> spans(WidgetTester tester) {
+      final state = tester.state<EditableTextState>(find.byType(EditableText));
+      return (state.renderEditable.text! as TextSpan).children!.cast();
+    }
+
+    testWidgets('monospace gets a rounded background behind its text', (
+      tester,
+    ) async {
+      await pump(tester, RichValue('a code b', [Entity(TypeIds.code, 2, 6)]));
+      final field = fieldRect(tester);
+      expect(spans(tester)[1].style?.backgroundColor, isNull);
+      expect(
+        layer(tester),
+        paints
+          ..clipRect()
+          ..something((method, arguments) {
+            if (method != #drawRRect) return false;
+            final shape = arguments[0] as RRect;
+            return shape.tlRadiusX == 4 &&
+                shape.left > field.left &&
+                shape.right < field.left + 120 &&
+                shape.top >= field.top - 1 &&
+                shape.bottom <= field.bottom + 1;
+          }),
+      );
+    });
+
+    testWidgets('a quote gets a panel across the field and a bar', (
+      tester,
+    ) async {
+      final theme = ThemeData.light();
+      await pump(
+        tester,
+        RichValue('a\nquoted\nb', [quote(2, 8)]),
+        theme: theme,
+      );
+      final field = fieldRect(tester);
+      final lineHeight = field.height / 3;
+      RRect? panel;
+      Rect? bar;
+      expect(
+        layer(tester),
+        paints
+          ..rrect()
+          ..rect(color: theme.colorScheme.primary),
+      );
+      expect(
+        layer(tester),
+        paints..everything((method, arguments) {
+          if (method == #drawRRect) panel = arguments[0] as RRect;
+          if (method == #drawRect) bar = arguments[0] as Rect;
+          return true;
+        }),
+      );
+      // Across the field and a little beyond, on the second line only.
+      expect(panel!.left, field.left - 8);
+      expect(panel!.right, field.right + 8);
+      expect(panel!.top, greaterThanOrEqualTo(field.top + lineHeight));
+      expect(panel!.bottom, lessThanOrEqualTo(field.top + 2 * lineHeight + 2));
+      expect(panel!.tlRadiusX, 6);
+      expect(
+        bar,
+        Rect.fromLTRB(panel!.left, panel!.top, panel!.left + 3, panel!.bottom),
+      );
+    });
+
+    testWidgets('tokens get a pill when the theme has a colour for it', (
+      tester,
+    ) async {
+      final base = ThemeData.light();
+      final value = RichValue('@Ann', [
+        Entity(TypeIds.mention, 0, 4, {'display': '@Ann'}),
+      ]);
+      await pump(tester, value, theme: base);
+      expect(layer(tester), isNot(paints..rrect()));
+
+      await pump(
+        tester,
+        value,
+        theme: base.copyWith(
+          extensions: [
+            RichComposerTheme.fallback(base)
+                .copyWith(tokenBackgroundColor: const Color(0x2200AA00)),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(layer(tester), paints..rrect(color: const Color(0x2200AA00)));
+    });
+
+    testWidgets('nothing is painted for plain text', (tester) async {
+      await pump(tester, RichValue('plain'));
+      expect(layer(tester), isNot(paints..rrect()));
+    });
+
+    testWidgets('a stock text field falls back to a text background', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        RichValue('a code b', [Entity(TypeIds.code, 2, 6)]),
+        composer: false,
+      );
+      expect(spans(tester)[1].style?.backgroundColor, isNotNull);
+    });
+
+    testWidgets('typing a quote in the field paints it', (tester) async {
+      final c = await pump(tester, RichValue(''));
+      await tester.showKeyboard(find.byType(TextField));
+      tester.testTextInput.enterText('>');
+      tester.testTextInput.enterText('> ');
+      await tester.pump();
+      expect(c.text, isEmpty);
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'h',
+          selection: TextSelection.collapsed(offset: 1),
+        ),
+      );
+      await tester.pump();
+      expect(c.richValue, RichValue('h', [quote(0, 1)]));
+      expect(
+        layer(tester),
+        paints
+          ..rrect()
+          ..rect(),
+      );
+    });
+  });
+}

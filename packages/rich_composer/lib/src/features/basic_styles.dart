@@ -208,4 +208,11 @@ abstract final class InputRuleIds {
 
   /// `||text||` makes a spoiler.
   static const spoilerPipes = 'spoiler.pipes';
+
+  /// `> ` at the start of a line makes a quote.
+  static const quoteMarker = 'quote.marker';
+
+  /// Three backticks, an optional language and a space on an empty line
+  /// start a code block.
+  static const codeFence = 'codeBlock.fence';
 }

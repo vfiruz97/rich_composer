@@ -2,6 +2,7 @@ import 'package:rich_composer_core/rich_composer_core.dart';
 import 'package:test/test.dart';
 
 void main() {
+  group('line start rules', lineStartRules);
   final registry = StandardTypes.registry();
   const bold = DelimiterRule(id: 'b', delimiter: '**', typeId: 'bold');
   const italic = DelimiterRule(id: 'i', delimiter: '*', typeId: 'italic');
@@ -77,5 +78,56 @@ void main() {
     // Monospace is exclusive: it replaces the styles under it.
     expect(run(code, '`x`', [Entity('bold', 0, 3)]),
         RichValue('x', [Entity('code', 0, 1)]));
+  });
+}
+
+void lineStartRules() {
+  final registry = StandardTypes.registry();
+  final quote = LineStartRule(id: 'q', pattern: RegExp('> '), typeId: 'quote');
+  final fence = LineStartRule(
+    id: 'f',
+    pattern: RegExp(r'```(\w*) '),
+    typeId: 'codeBlock',
+    emptyLineOnly: true,
+    data: (m) => {if (m.group(1)!.isNotEmpty) 'language': m.group(1)},
+  );
+
+  test('a marker before text wraps the line', () {
+    final r = quote.apply(RichValue('a\n> hello\nb'), 4, registry)!;
+    expect(r.value, RichValue('a\nhello\nb', [Entity('quote', 2, 7)]));
+    expect(r.caret, 2);
+    expect(r.startedTypes, isEmpty);
+  });
+
+  test('a marker on an empty line starts the block with the next text', () {
+    final r = quote.apply(RichValue('a\n> '), 4, registry)!;
+    expect(r.value, RichValue('a\n'));
+    expect(r.caret, 2);
+    expect(r.startedTypes, {'quote': <String, Object?>{}});
+  });
+
+  test('only at the start of a line', () {
+    expect(quote.apply(RichValue('a > '), 4, registry), isNull);
+    expect(quote.apply(RichValue('> '), 1, registry), isNull);
+  });
+
+  test('not inside a block', () {
+    final inQuote = RichValue('> x', [Entity('quote', 0, 3)]);
+    expect(quote.apply(inQuote, 2, registry), isNull);
+    final inCode = RichValue('``` x', [Entity('quote', 0, 5)]);
+    expect(fence.apply(inCode, 4, registry), isNull);
+    final emptyLineOfBlock = RichValue('a\n> ', [Entity('codeBlock', 0, 4)]);
+    expect(quote.apply(emptyLineOfBlock, 4, registry), isNull);
+  });
+
+  test('a fence carries its language and needs an empty line', () {
+    final r = fence.apply(RichValue('```dart '), 8, registry)!;
+    expect(r.value, RichValue(''));
+    expect(r.startedTypes, {
+      'codeBlock': {'language': 'dart'},
+    });
+    expect(fence.apply(RichValue('``` '), 4, registry)!.startedTypes,
+        {'codeBlock': <String, Object?>{}});
+    expect(fence.apply(RichValue('``` x'), 4, registry), isNull);
   });
 }

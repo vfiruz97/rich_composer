@@ -37,8 +37,9 @@ class CodeFeature extends ComposerFeature {
         (base, entity, theme) => base.copyWith(
           fontFamily: theme.monospaceFontFamily,
           fontFamilyFallback: theme.monospaceFontFamilyFallback,
-          backgroundColor: theme.codeBackgroundColor,
         ),
+        decoration: (entity, theme) =>
+            EntityDecoration(color: theme.codeBackgroundColor),
       ),
     );
     final command = ComposerCommand.toggle(TypeIds.code);

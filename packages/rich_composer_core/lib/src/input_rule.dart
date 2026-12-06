@@ -1,3 +1,4 @@
+import 'boundaries.dart';
 import 'entity.dart';
 import 'operations.dart';
 import 'reconcile.dart';
@@ -8,7 +9,12 @@ import 'text_edit.dart';
 /// What an [InputRule] produced.
 class InputRuleResult {
   /// Creates a result.
-  const InputRuleResult(this.value, this.caret, {this.endedTypes = const {}});
+  const InputRuleResult(
+    this.value,
+    this.caret, {
+    this.endedTypes = const {},
+    this.startedTypes = const {},
+  });
 
   /// The value after the rule.
   final RichValue value;
@@ -19,6 +25,11 @@ class InputRuleResult {
   /// Style ids that the next typed character should not continue, so that
   /// typing after `**bold**` is plain again.
   final Set<String> endedTypes;
+
+  /// Types, with their entity data, that the next typed text should get.
+  /// A rule uses this to start a block on a line that is still empty, where
+  /// no entity can exist yet.
+  final Map<String, Map<String, Object?>> startedTypes;
 }
 
 /// A pattern checked against the text before the caret after each typed
@@ -152,5 +163,87 @@ class DelimiterRule extends InputRule {
       return null;
     }
     return InputRuleResult(next, end, endedTypes: {typeId});
+  }
+}
+
+/// Turns a line into a block when a marker is typed at its start, such as
+/// `> ` for a quote.
+///
+/// [pattern] is matched against the text between the start of the line and
+/// the caret and must match all of it. The marker is removed. When the rest
+/// of the line is empty the block starts with the next typed character.
+///
+/// ```dart
+/// LineStartRule(id: 'acme.note', pattern: RegExp(r'!! '), typeId: 'acme.note');
+/// ```
+class LineStartRule extends InputRule {
+  /// Creates a rule that applies block [typeId] to the line.
+  const LineStartRule({
+    required this.id,
+    required this.pattern,
+    required this.typeId,
+    this.data,
+    this.emptyLineOnly = false,
+  });
+
+  @override
+  final String id;
+
+  /// The marker, matched from the start of the line to the caret.
+  final RegExp pattern;
+
+  /// The block type to apply.
+  final String typeId;
+
+  /// Builds the entity data from the match, for example a language.
+  final Map<String, Object?> Function(RegExpMatch match)? data;
+
+  /// Whether the rule only fires when nothing follows the caret on the line.
+  final bool emptyLineOnly;
+
+  @override
+  InputRuleResult? apply(RichValue value, int caret, EntityRegistry registry) {
+    final text = value.text;
+    final lineStart = lineStartOf(text, caret);
+    if (lineStart == caret) return null;
+    final match = pattern.matchAsPrefix(text.substring(lineStart, caret));
+    if (match == null || match.end != caret - lineStart) return null;
+    final lineEnd = lineEndOf(text, caret);
+    if (emptyLineOnly && lineEnd != caret) return null;
+
+    // Not inside another block, a block of this type, or a token.
+    final type = registry.typeOf(typeId);
+    for (final e in value.inRange(lineStart, lineEnd)) {
+      final other = registry.typeOf(e.type);
+      if (other.kind == EntityKind.block ||
+          (other.kind == EntityKind.token && e.overlaps(lineStart, caret)) ||
+          other.excludesType(type)) {
+        return null;
+      }
+    }
+    for (final e in value.entities) {
+      if (registry.typeOf(e.type).kind == EntityKind.block &&
+          e.start <= lineStart &&
+          e.end >= lineEnd) {
+        return null;
+      }
+    }
+
+    final entityData = data?.call(match as RegExpMatch) ?? const {};
+    var next = reconcile(value, TextEdit.delete(lineStart, caret), registry);
+    final end = lineEnd - (caret - lineStart);
+    if (end == lineStart) {
+      return InputRuleResult(
+        next,
+        lineStart,
+        startedTypes: {typeId: entityData},
+      );
+    }
+    next = applyEntity(
+      next,
+      Entity(typeId, lineStart, end, entityData),
+      registry,
+    );
+    return InputRuleResult(next, lineStart);
   }
 }

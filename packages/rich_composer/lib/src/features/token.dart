@@ -169,6 +169,12 @@ class _TokenStyler extends SpanStyler {
       style?.call(base, theme) ?? base.copyWith(color: theme.accentColor);
 
   @override
+  EntityDecoration? decoration(Entity entity, RichComposerTheme theme) {
+    final color = theme.tokenBackgroundColor;
+    return color == null ? null : EntityDecoration(color: color, radius: 999);
+  }
+
+  @override
   String? semanticsLabel(Entity entity) {
     final display = entity.data[EntityKeys.display];
     if (semanticsName == null || display is! String) return null;

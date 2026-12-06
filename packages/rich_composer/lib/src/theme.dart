@@ -25,6 +25,8 @@ class RichComposerTheme extends ThemeExtension<RichComposerTheme> {
     required this.codeBackgroundColor,
     required this.spoilerColor,
     required this.inactiveSelectionColor,
+    required this.quoteColor,
+    this.tokenBackgroundColor,
     this.typeStyles = const {},
   });
 
@@ -43,6 +45,7 @@ class RichComposerTheme extends ThemeExtension<RichComposerTheme> {
       codeBackgroundColor: scheme.onSurface.withValues(alpha: 0.08),
       spoilerColor: scheme.onSurface.withValues(alpha: 0.2),
       inactiveSelectionColor: scheme.onSurface.withValues(alpha: 0.16),
+      quoteColor: scheme.primary,
     );
   }
 
@@ -71,6 +74,14 @@ class RichComposerTheme extends ThemeExtension<RichComposerTheme> {
   /// Background of the remembered selection while a toolbar panel has focus.
   final Color inactiveSelectionColor;
 
+  /// Colour of the bar beside a quote. Its background is a light tint of
+  /// the same colour.
+  final Color quoteColor;
+
+  /// Background of the pill drawn behind mentions and other tokens, or null
+  /// for none.
+  final Color? tokenBackgroundColor;
+
   /// Extra style merged over a type's default rendering, keyed by type id.
   ///
   /// ```dart
@@ -86,6 +97,8 @@ class RichComposerTheme extends ThemeExtension<RichComposerTheme> {
     Color? codeBackgroundColor,
     Color? spoilerColor,
     Color? inactiveSelectionColor,
+    Color? quoteColor,
+    Color? tokenBackgroundColor,
     Map<String, TextStyle>? typeStyles,
   }) => RichComposerTheme(
     accentColor: accentColor ?? this.accentColor,
@@ -96,6 +109,8 @@ class RichComposerTheme extends ThemeExtension<RichComposerTheme> {
     spoilerColor: spoilerColor ?? this.spoilerColor,
     inactiveSelectionColor:
         inactiveSelectionColor ?? this.inactiveSelectionColor,
+    quoteColor: quoteColor ?? this.quoteColor,
+    tokenBackgroundColor: tokenBackgroundColor ?? this.tokenBackgroundColor,
     typeStyles: typeStyles ?? this.typeStyles,
   );
 
@@ -111,6 +126,12 @@ class RichComposerTheme extends ThemeExtension<RichComposerTheme> {
         t,
       ),
       spoilerColor: Color.lerp(spoilerColor, other.spoilerColor, t),
+      quoteColor: Color.lerp(quoteColor, other.quoteColor, t),
+      tokenBackgroundColor: Color.lerp(
+        tokenBackgroundColor,
+        other.tokenBackgroundColor,
+        t,
+      ),
       inactiveSelectionColor: Color.lerp(
         inactiveSelectionColor,
         other.inactiveSelectionColor,
@@ -127,6 +148,8 @@ class RichComposerTheme extends ThemeExtension<RichComposerTheme> {
       other.codeBackgroundColor == codeBackgroundColor &&
       other.spoilerColor == spoilerColor &&
       other.inactiveSelectionColor == inactiveSelectionColor &&
+      other.quoteColor == quoteColor &&
+      other.tokenBackgroundColor == tokenBackgroundColor &&
       listEquals(
         other.monospaceFontFamilyFallback,
         monospaceFontFamilyFallback,
