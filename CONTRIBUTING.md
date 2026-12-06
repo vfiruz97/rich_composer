@@ -11,8 +11,7 @@ You need the latest stable Flutter (3.47 or newer).
 git clone https://github.com/vfiruz97/rich_composer.git
 cd rich_composer
 git checkout develop
-flutter pub get        # once, at the root: this is a pub workspace
-tool/check.sh          # everything should pass before you start
+tool/check.sh          # gets dependencies and runs every check
 ```
 
 Run the example:

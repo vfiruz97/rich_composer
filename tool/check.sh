@@ -5,7 +5,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 echo "== pub get"
-flutter pub get >/dev/null
+(cd packages/rich_composer_core && flutter pub get >/dev/null)
+(cd packages/rich_composer && flutter pub get >/dev/null)
+(cd packages/rich_composer/example && flutter pub get >/dev/null)
 
 echo "== format"
 dart format --output=none --set-exit-if-changed \

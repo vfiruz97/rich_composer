@@ -4,7 +4,6 @@ description: >-
   ranges, edit reconciliation and codecs. No Flutter dependency.
 version: 0.1.0
 repository: https://github.com/vfiruz97/rich_composer/tree/main/packages/rich_composer_core
-resolution: workspace
 
 environment:
   sdk: ^3.6.0
@@ -21,3 +20,4 @@ topics:
   - editor
   - chat
   - markdown
+  - rich-text

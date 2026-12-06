@@ -40,13 +40,13 @@ only one changed.
 
 ```sh
 tool/check.sh
-(cd packages/rich_composer_core && dart pub publish --dry-run)
+(cd packages/rich_composer_core && flutter pub publish --dry-run)
 (cd packages/rich_composer && flutter pub publish --dry-run)
 ```
 
 The dry runs must report no warnings. (Flutter prints "Failed to update
 packages." after a dry run that has warnings; read the lines above it.) The
-dry run for `rich_composer` resolves the core from the workspace, so it does
+dry run for `rich_composer` resolves the core from its `dependency_overrides`, so it does
 not prove the core is on pub.dev.
 
 Run the `visual-check` skill on at least one platform.
@@ -65,7 +65,7 @@ Commit as `Release X.Y.Z` on `develop` and stop. Tell the maintainer:
 ```sh
 git checkout main && git merge --no-ff develop
 git tag vX.Y.Z && git push origin main --tags
-(cd packages/rich_composer_core && dart pub publish)   # first
+(cd packages/rich_composer_core && flutter pub publish)   # first
 (cd packages/rich_composer && flutter pub publish)     # second: depends on the core
 git checkout develop && git merge main && git push origin develop
 ```

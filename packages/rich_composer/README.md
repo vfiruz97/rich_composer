@@ -8,6 +8,10 @@ autocorrect, selection handles and accessibility keep working.
 RichComposer(controller: controller, onSubmit: send)
 ```
 
+![The formatting toolbar over selected text, with a mention, a code block and a link](https://raw.githubusercontent.com/vfiruz97/rich_composer/main/packages/rich_composer/screenshots/toolbar.png)
+
+![The composer with the raw text of the message shown under the field](https://raw.githubusercontent.com/vfiruz97/rich_composer/main/packages/rich_composer/screenshots/composer.png)
+
 ## Features
 
 - **Styles on any part of the text**: bold, italic, underline, strikethrough,

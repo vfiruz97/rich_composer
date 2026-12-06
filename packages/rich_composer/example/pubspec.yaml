@@ -2,7 +2,6 @@ name: rich_composer_example
 description: Example app for the rich_composer package.
 publish_to: none
 version: 1.0.0+1
-resolution: workspace
 
 environment:
   sdk: ^3.13.0
@@ -14,6 +13,10 @@ dependencies:
   material_ui: ^1.12.0
   rich_composer:
     path: ../
+
+dependency_overrides:
+  rich_composer_core:
+    path: ../../rich_composer_core
 
 dev_dependencies:
   flutter_test:
