@@ -5,7 +5,6 @@ description: >-
   stock TextField.
 version: 0.1.0
 repository: https://github.com/vfiruz97/rich_composer/tree/main/packages/rich_composer
-resolution: workspace
 
 environment:
   sdk: ^3.13.0
@@ -16,6 +15,12 @@ dependencies:
     sdk: flutter
   material_ui: ^1.12.0
   rich_composer_core: ^0.1.0
+
+# Local development uses the core from this repository. Pub ignores
+# overrides in apps that depend on the published package.
+dependency_overrides:
+  rich_composer_core:
+    path: ../rich_composer_core
 
 dev_dependencies:
   flutter_test:
@@ -33,3 +38,4 @@ topics:
   - editor
   - chat
   - markdown
+  - rich-text

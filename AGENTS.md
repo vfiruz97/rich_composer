@@ -24,7 +24,9 @@ a controller that keeps formatting as typed ranges over plain text.
 | `packages/rich_composer` | Controller, features, widgets, painters | Flutter, `material_ui`, the core |
 | `packages/rich_composer/example` | Three demo screens | the package |
 
-It is a pub workspace: run `flutter pub get` once at the repository root.
+Each package resolves on its own. `tool/check.sh` runs `flutter pub get` in
+all three. A `dependency_overrides` entry in the pubspec of the package and of the
+example points `rich_composer_core` at the copy in this repository.
 
 ## Hard rules
 

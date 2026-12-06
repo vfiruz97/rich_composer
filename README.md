@@ -48,9 +48,7 @@ newer is required.
 
 ```sh
 git clone https://github.com/vfiruz97/rich_composer.git
-cd rich_composer
-flutter pub get
-cd packages/rich_composer/example
+cd rich_composer/packages/rich_composer/example
 flutter run
 ```
 

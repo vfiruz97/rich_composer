@@ -44,12 +44,9 @@ tool/check.sh
 (cd packages/rich_composer && flutter pub publish --dry-run)
 ```
 
-Use `flutter pub` for both packages: the workspace contains the Flutter
-example, so a standalone `dart pub` cannot resolve it.
-
 The dry runs must report no warnings. (Flutter prints "Failed to update
 packages." after a dry run that has warnings; read the lines above it.) The
-dry run for `rich_composer` resolves the core from the workspace, so it does
+dry run for `rich_composer` resolves the core from its `dependency_overrides`, so it does
 not prove the core is on pub.dev.
 
 Run the `visual-check` skill on at least one platform.
