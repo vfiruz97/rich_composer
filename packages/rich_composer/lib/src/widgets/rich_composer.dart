@@ -7,9 +7,11 @@ import 'package:rich_composer_core/rich_composer_core.dart';
 
 import '../controller.dart';
 import '../feature.dart';
+import '../suggestions.dart';
 import '../toolbar_item.dart';
 import 'context_menu.dart';
 import 'shortcuts.dart';
+import 'suggestions_host.dart';
 import 'toolbar_host.dart';
 
 /// Which key press sends the message.
@@ -63,6 +65,8 @@ class RichComposer extends StatefulWidget {
     this.toolbarItems,
     this.toolbarBuilder,
     this.contextMenuBuilder,
+    this.suggestionsBuilder,
+    this.suggestionPlacement = SuggestionPlacement.aboveField,
     this.enabled = true,
     this.readOnly = false,
     this.autofocus = false,
@@ -144,6 +148,19 @@ class RichComposer extends StatefulWidget {
   /// menu plus a Format entry.
   final EditableTextContextMenuBuilder? contextMenuBuilder;
 
+  /// Replaces the default suggestion popup shown for triggers such as `@`.
+  ///
+  /// ```dart
+  /// suggestionsBuilder: (context, suggestions) => MyPopup(
+  ///   items: suggestions.items,
+  ///   onPick: suggestions.pick,
+  /// ),
+  /// ```
+  final RichSuggestionsBuilder? suggestionsBuilder;
+
+  /// Where the suggestion popup goes.
+  final SuggestionPlacement suggestionPlacement;
+
   /// Whether the field accepts input.
   final bool enabled;
 
@@ -175,6 +192,8 @@ class RichComposerState extends State<RichComposer> {
   FocusNode? _ownFocusNode;
   final ScrollController _scroll = ScrollController();
   StreamSubscription<RichChange>? _subscription;
+  StreamSubscription<RichValue>? _submissions;
+  SuggestionsController? _suggestions;
 
   FocusNode get _focusNode =>
       widget.focusNode ?? (_ownFocusNode ??= FocusNode());
@@ -206,11 +225,19 @@ class RichComposerState extends State<RichComposer> {
     _subscription = controller.changes.listen(
       (change) => widget.onChanged?.call(change.after),
     );
+    _submissions?.cancel();
+    _submissions = controller.submissions.listen(
+      (value) => widget.onSubmit?.call(value),
+    );
+    _suggestions?.dispose();
+    _suggestions = SuggestionsController(controller);
   }
 
   @override
   void dispose() {
     _subscription?.cancel();
+    _submissions?.cancel();
+    _suggestions?.dispose();
     _ownController?.dispose();
     _ownFocusNode?.dispose();
     _scroll.dispose();
@@ -236,31 +263,71 @@ class RichComposerState extends State<RichComposer> {
     _ => false,
   };
 
-  Map<ComposerShortcut, ComposerCommand> get _submitShortcuts {
-    final command = ComposerCommand(
+  bool get _popupOpen => (_suggestions?.isOpen ?? false) && _focusNode.hasFocus;
+
+  bool _enterSubmits(ComposerShortcut shortcut) =>
+      switch (widget.submitBehavior) {
+        SubmitBehavior.enterOnDesktop => !shortcut.mod && _isDesktop,
+        SubmitBehavior.enter => !shortcut.mod,
+        SubmitBehavior.modEnter => shortcut.mod,
+        SubmitBehavior.never => false,
+      };
+
+  /// Enter picks the highlighted suggestion while the popup is open and
+  /// submits otherwise. Arrow keys, Tab and Escape drive the popup.
+  Map<ComposerShortcut, ComposerCommand> get _keyBindings {
+    bool notComposing(RichComposerController c) =>
+        !c.value.composing.isValid || c.value.composing.isCollapsed;
+
+    ComposerCommand enter(ComposerShortcut shortcut) => ComposerCommand(
       id: 'submit',
-      run: (_) => submit(),
-      // Enter must reach the IME while it is composing.
+      // Otherwise Enter reaches the field (new line) or the IME.
       isEnabled: (c) =>
-          !c.value.composing.isValid || c.value.composing.isCollapsed,
+          notComposing(c) && (_popupOpen || _enterSubmits(shortcut)),
+      run: (_) {
+        if (_popupOpen && !shortcut.mod) {
+          _suggestions!.pickHighlighted();
+        } else {
+          submit();
+        }
+      },
     );
-    return switch (widget.submitBehavior) {
-      SubmitBehavior.enterOnDesktop =>
-        _isDesktop
-            ? {
-                const ComposerShortcut(LogicalKeyboardKey.enter): command,
-                const ComposerShortcut(LogicalKeyboardKey.numpadEnter): command,
-              }
-            : const {},
-      SubmitBehavior.enter => {
-        const ComposerShortcut(LogicalKeyboardKey.enter): command,
-        const ComposerShortcut(LogicalKeyboardKey.numpadEnter): command,
-      },
-      SubmitBehavior.modEnter => {
-        const ComposerShortcut.mod(LogicalKeyboardKey.enter): command,
-        const ComposerShortcut.mod(LogicalKeyboardKey.numpadEnter): command,
-      },
-      SubmitBehavior.never => const {},
+
+    ComposerCommand popup(
+      String id,
+      void Function(SuggestionsController) run,
+    ) => ComposerCommand(
+      id: id,
+      isEnabled: (_) => _popupOpen,
+      run: (_) => run(_suggestions!),
+    );
+
+    const plain = [
+      ComposerShortcut(LogicalKeyboardKey.enter),
+      ComposerShortcut(LogicalKeyboardKey.numpadEnter),
+    ];
+    const withMod = [
+      ComposerShortcut.mod(LogicalKeyboardKey.enter),
+      ComposerShortcut.mod(LogicalKeyboardKey.numpadEnter),
+    ];
+    return {
+      for (final shortcut in [...plain, ...withMod]) shortcut: enter(shortcut),
+      const ComposerShortcut(LogicalKeyboardKey.arrowDown): popup(
+        'suggestions.next',
+        (s) => s.moveHighlight(1),
+      ),
+      const ComposerShortcut(LogicalKeyboardKey.arrowUp): popup(
+        'suggestions.previous',
+        (s) => s.moveHighlight(-1),
+      ),
+      const ComposerShortcut(LogicalKeyboardKey.tab): popup(
+        'suggestions.pick',
+        (s) => s.pickHighlighted(),
+      ),
+      const ComposerShortcut(LogicalKeyboardKey.escape): popup(
+        'suggestions.dismiss',
+        (s) => s.dismiss(),
+      ),
     };
   }
 
@@ -306,7 +373,13 @@ class RichComposerState extends State<RichComposer> {
       showOnSelection: (widget.showToolbar ?? _isDesktop) && !widget.readOnly,
       items: items,
       builder: widget.toolbarBuilder,
-      child: field,
+      child: RichSuggestionsHost(
+        suggestions: _suggestions!,
+        focusNode: _focusNode,
+        placement: widget.suggestionPlacement,
+        builder: widget.suggestionsBuilder,
+        child: field,
+      ),
     );
     final hosted = body;
     if (widget.leading.isNotEmpty || widget.trailing.isNotEmpty) {
@@ -330,7 +403,7 @@ class RichComposerState extends State<RichComposer> {
     return RichComposerShortcuts(
       controller: controller,
       shortcuts: widget.shortcuts,
-      extraShortcuts: _submitShortcuts,
+      extraShortcuts: _keyBindings,
       child: body,
     );
   }

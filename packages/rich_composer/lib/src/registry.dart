@@ -3,6 +3,7 @@ import 'package:rich_composer_core/rich_composer_core.dart';
 import 'feature.dart';
 import 'span_builder.dart';
 import 'toolbar_item.dart';
+import 'trigger.dart';
 
 /// Everything the features of one controller have registered.
 ///
@@ -35,6 +36,14 @@ class ComposerRegistry implements FeatureRegistry, StylerLookup {
 
   @override
   void toolbarItem(ToolbarItem item) => _toolbarItems[item.id] = item;
+
+  final Map<String, TriggerSpec<Object?>> _triggers = {};
+
+  /// The registered triggers, in registration order.
+  List<TriggerSpec<Object?>> get triggers => _triggers.values.toList();
+
+  @override
+  void trigger(TriggerSpec<Object?> spec) => _triggers[spec.id] = spec;
 
   /// The registered commands by id.
   Map<String, ComposerCommand> get commands => Map.unmodifiable(_commands);

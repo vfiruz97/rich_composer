@@ -300,6 +300,17 @@ void main() {
       expect(find.byType(LinkPanel), findsOneWidget);
       expect(find.byType(RichToolbarButton), findsNothing);
       expect(c.highlightRange, const TextRange(start: 0, end: 5));
+      final editable = tester.state<EditableTextState>(
+        find.byType(EditableText).first,
+      );
+      final painted = (editable.renderEditable.text! as TextSpan).children!
+          .cast<TextSpan>();
+      expect(painted.first.text, 'hello');
+      expect(
+        painted.first.style?.backgroundColor,
+        isNotNull,
+        reason: 'the remembered selection stays visible',
+      );
 
       await tester.enterText(
         find.descendant(

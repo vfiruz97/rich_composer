@@ -1,9 +1,9 @@
-import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../controller.dart';
 import '../toolbar_item.dart';
+import 'editable_geometry.dart';
 import 'toolbar.dart';
 
 /// Builds a replacement for the default selection toolbar.
@@ -191,51 +191,15 @@ class _RichToolbarHostState extends State<RichToolbarHost>
       range = TextRange(start: selection.start, end: selection.end);
     }
 
-    final anchor = range == null ? null : _rectOf(range);
+    final anchor = range == null
+        ? null
+        : textRangeRectInOverlay(context, range);
     if (anchor != _anchor) setState(() => _anchor = anchor);
     if (anchor == null) {
       if (_portal.isShowing) _portal.hide();
     } else if (!_portal.isShowing) {
       _portal.show();
     }
-  }
-
-  RenderEditable? _findEditable() {
-    RenderEditable? found;
-    void visit(Element element) {
-      if (found != null) return;
-      if (element is StatefulElement && element.state is EditableTextState) {
-        found = (element.state as EditableTextState).renderEditable;
-        return;
-      }
-      element.visitChildren(visit);
-    }
-
-    (context as Element).visitChildren(visit);
-    return found;
-  }
-
-  /// The bounding box of [range] in the overlay's coordinates, or null when
-  /// it is not visible.
-  Rect? _rectOf(TextRange range) {
-    final editable = _findEditable();
-    final overlay = Overlay.maybeOf(context)?.context.findRenderObject();
-    if (editable == null || !editable.attached || overlay is! RenderBox) {
-      return null;
-    }
-    final length = _controller.text.length;
-    if (range.end > length) return null;
-    final boxes = editable.getBoxesForSelection(
-      TextSelection(baseOffset: range.start, extentOffset: range.end),
-    );
-    if (boxes.isEmpty) return null;
-    var rect = boxes.first.toRect();
-    for (final box in boxes.skip(1)) {
-      rect = rect.expandToInclude(box.toRect());
-    }
-    final visible = rect.intersect(Offset.zero & editable.size);
-    if (visible.isEmpty) return null; // scrolled out of the field
-    return MatrixUtils.transformRect(editable.getTransformTo(overlay), visible);
   }
 
   Widget _buildToolbar(BuildContext context) {

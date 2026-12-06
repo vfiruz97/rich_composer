@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:flutter/widgets.dart';
 import 'package:rich_composer_core/rich_composer_core.dart';
 import 'package:rich_composer_core/rich_composer_core.dart' as core;
@@ -9,6 +11,7 @@ import 'history.dart';
 import 'registry.dart';
 import 'span_builder.dart';
 import 'theme.dart';
+import 'trigger.dart';
 
 /// What caused a change of the composer's value.
 enum ChangeCause {
@@ -114,6 +117,27 @@ class RichComposerController extends TextEditingController {
   bool _applying = false;
   _SpanCache? _spanCache;
   TextRange? _highlight;
+  final ValueNotifier<TriggerState?> _trigger = ValueNotifier<TriggerState?>(
+    null,
+  );
+  final StreamController<RichValue> _submissions =
+      StreamController<RichValue>.broadcast(sync: true);
+  (String, int)? _suppressedTrigger;
+
+  /// The trigger that matches the text before the caret, or null. Drives the
+  /// suggestion popup.
+  ///
+  /// ```dart
+  /// controller.activeTrigger.addListener(() {
+  ///   final state = controller.activeTrigger.value;
+  ///   print(state?.query);
+  /// });
+  /// ```
+  ValueListenable<TriggerState?> get activeTrigger => _trigger;
+
+  /// Values that a feature asked to send at once, for example a command
+  /// picked with [SubmitNow]. `RichComposer` forwards them to `onSubmit`.
+  Stream<RichValue> get submissions => _submissions.stream;
 
   /// The id of the toolbar item whose panel is open, or null.
   ///
@@ -148,6 +172,7 @@ class RichComposerController extends TextEditingController {
     _rich = normalize(_rich, _registry.types);
     _pending = null;
     _spanCache = null;
+    _updateTrigger();
     notifyListeners();
   }
 
@@ -416,6 +441,223 @@ class RichComposerController extends TextEditingController {
     return result;
   }
 
+  // ---- tokens ----
+
+  /// The token whose interior contains [offset], or null. The caret never
+  /// rests there; this is for hit testing.
+  Entity? tokenAt(int offset) {
+    for (final e in _rich.entities) {
+      if (e.start >= offset) break;
+      if (offset < e.end &&
+          _registry.types.typeOf(e.type).kind == EntityKind.token) {
+        return e;
+      }
+    }
+    return null;
+  }
+
+  /// Inserts an atomic token of type [typeId] in place of [replacing]
+  /// (default: the selection) and puts the caret after it.
+  ///
+  /// [display] is the exact text the token occupies. It is stored in the
+  /// entity data, together with [data].
+  ///
+  /// ```dart
+  /// controller.insertToken(TypeIds.mention, display: '@Ann', data: {'id': 42});
+  /// ```
+  void insertToken(
+    String typeId, {
+    required String display,
+    Map<String, Object?> data = const {},
+    TextRange? replacing,
+    bool trailingSpace = true,
+  }) {
+    if (display.isEmpty) return;
+    final types = _registry.types;
+    final r = _clamp(replacing ?? _selection);
+    var edit = expandEditForTokens(
+      _rich,
+      TextEdit(r.start, r.end, display),
+      types,
+    );
+    final text = _rich.text;
+    final spaceFollows =
+        edit.end < text.length &&
+        (text.codeUnitAt(edit.end) == 0x20 ||
+            text.codeUnitAt(edit.end) == 0x0A);
+    final addSpace = trailingSpace && !spaceFollows;
+    if (addSpace) edit = TextEdit(edit.start, edit.end, '$display ');
+
+    var next = reconcile(_rich, edit, types);
+    final tokenEnd = edit.start + display.length;
+    next = applyEntity(
+      next,
+      Entity(typeId, edit.start, tokenEnd, {
+        ...data,
+        EntityKeys.display: display,
+      }),
+      types,
+    );
+    if (addSpace) {
+      // The space after a token is always plain.
+      next = core.clearFormatting(next, tokenEnd, tokenEnd + 1, types);
+    }
+    _commit(
+      next,
+      TextSelection.collapsed(offset: trailingSpace ? tokenEnd + 1 : tokenEnd),
+      ChangeCause.command,
+    );
+  }
+
+  /// Moves a caret or selection edge out of a token: a caret goes to the
+  /// nearer edge (or across, when it stepped in from an edge), and a range
+  /// grows to include the whole token.
+  TextSelection _snapSelection(TextSelection s, TextSelection old) {
+    if (!s.isValid) return s;
+    if (s.isCollapsed) {
+      final token = tokenAt(s.start);
+      if (token == null) return s;
+      final int target;
+      if (old.isValid && old.isCollapsed && old.start == token.start) {
+        target = token.end;
+      } else if (old.isValid && old.isCollapsed && old.start == token.end) {
+        target = token.start;
+      } else {
+        target = s.start - token.start < token.end - s.start
+            ? token.start
+            : token.end;
+      }
+      return TextSelection.collapsed(offset: target, affinity: s.affinity);
+    }
+    final first = tokenAt(s.start);
+    final last = tokenAt(s.end);
+    if (first == null && last == null) return s;
+    final start = first?.start ?? s.start;
+    final end = last?.end ?? s.end;
+    return s.baseOffset <= s.extentOffset
+        ? s.copyWith(baseOffset: start, extentOffset: end)
+        : s.copyWith(baseOffset: end, extentOffset: start);
+  }
+
+  // ---- triggers ----
+
+  /// Replaces the active trigger's text with the result of picking [item].
+  /// [state] must be the current value of [activeTrigger].
+  void pickSuggestion(TriggerState state, Object? item) {
+    if (_trigger.value != state) return;
+    _applyTriggerResult(state.spec.pick(item, state.query), state.range, true);
+  }
+
+  /// Closes the active trigger without changing the text. It stays closed
+  /// until its trigger character is deleted or the caret moves to another
+  /// word.
+  void dismissTrigger() {
+    final state = _trigger.value;
+    if (state == null) return;
+    _suppressedTrigger = (state.spec.id, state.range.start);
+    _setTrigger(null);
+  }
+
+  void _applyTriggerResult(TriggerResult result, TextRange range, bool space) {
+    switch (result) {
+      case InsertToken():
+        insertToken(
+          result.typeId,
+          display: result.token.display,
+          data: result.token.data,
+          replacing: range,
+          trailingSpace: space && result.trailingSpace,
+        );
+      case InsertText():
+        insertText(result.text, replacing: range);
+      case SubmitNow():
+        insertText('', replacing: range);
+        _submissions.add(result.value);
+    }
+  }
+
+  void _setTrigger(TriggerState? state) {
+    if (_trigger.value == state) return;
+    _trigger.value = state;
+    _spanCache = null;
+    notifyListeners();
+  }
+
+  void _updateTrigger() {
+    final state = _matchTrigger();
+    final suppressed = _suppressedTrigger;
+    if (suppressed != null) {
+      if (state != null &&
+          state.spec.id == suppressed.$1 &&
+          state.range.start == suppressed.$2) {
+        return _setTrigger(null);
+      }
+      _suppressedTrigger = null;
+    }
+    _setTrigger(state);
+  }
+
+  TriggerState? _matchTrigger() {
+    final triggers = _registry.triggers;
+    if (triggers.isEmpty) return null;
+    final v = super.value;
+    final s = v.selection;
+    if (!s.isValid || !s.isCollapsed) return null;
+    if (v.composing.isValid && !v.composing.isCollapsed) return null;
+    final text = v.text;
+    final caret = s.start;
+    final types = _registry.types;
+
+    for (final spec in triggers) {
+      final length = spec.char.length;
+      final lowest = caret - spec.maxQueryLength - length;
+      for (var i = caret - length; i >= 0 && i >= lowest; i--) {
+        final unit = text.codeUnitAt(i);
+        if (unit == 0x0A) break;
+        if (text.startsWith(spec.char, i)) {
+          final query = text.substring(i + length, caret);
+          if (_positionOk(spec.position, text, i) &&
+              spec.accepts(query) &&
+              !_triggerBlocked(spec, i, caret, types)) {
+            if (query.length < spec.minQueryLength) break;
+            return TriggerState(spec, query, TextRange(start: i, end: caret));
+          }
+        }
+        if (!spec.allowSpaces && (unit == 0x20 || unit == 0x09)) break;
+      }
+    }
+    return null;
+  }
+
+  static bool _positionOk(TriggerPosition position, String text, int index) {
+    if (index == 0) return true;
+    final before = text.codeUnitAt(index - 1);
+    return switch (position) {
+      TriggerPosition.anywhere => true,
+      TriggerPosition.wordStart =>
+        before == 0x20 || before == 0x0A || before == 0x09 || before == 0xA0,
+      TriggerPosition.lineStart => before == 0x0A,
+      TriggerPosition.textStart => false,
+    };
+  }
+
+  bool _triggerBlocked(
+    TriggerSpec<Object?> spec,
+    int start,
+    int end,
+    EntityRegistry types,
+  ) {
+    final target = spec.typeId == null ? null : types.typeOf(spec.typeId!);
+    for (final e in _rich.entities) {
+      if (e.start > end) break;
+      if (!e.overlaps(start, end)) continue;
+      final type = types.typeOf(e.type);
+      if (type.kind == EntityKind.token) return true;
+      if (target != null && type.excludesType(target)) return true;
+    }
+    return false;
+  }
+
   // ---- history ----
 
   /// Whether [undo] would change anything.
@@ -447,11 +689,21 @@ class RichComposerController extends TextEditingController {
     }
     final old = super.value;
     if (newValue.text == old.text) {
+      var adjusted = newValue;
       if (newValue.selection != old.selection) {
         _pending = null;
         _history.breakBurst();
+        final composing =
+            newValue.composing.isValid && !newValue.composing.isCollapsed;
+        if (!composing) {
+          final snapped = _snapSelection(newValue.selection, old.selection);
+          if (snapped != newValue.selection) {
+            adjusted = newValue.copyWith(selection: snapped);
+          }
+        }
       }
-      super.value = newValue;
+      super.value = adjusted;
+      _updateTrigger();
       return;
     }
 
@@ -465,7 +717,33 @@ class RichComposerController extends TextEditingController {
     var selection = sel;
     var composing = newValue.composing;
     final isComposing = composing.isValid && !composing.isCollapsed;
-    if (!isComposing) {
+    var expand = !isComposing;
+    if (expand &&
+        edit.replacement.isEmpty &&
+        old.selection.isValid &&
+        old.selection.isCollapsed &&
+        old.selection.start == edit.end) {
+      // A backspace right after a token follows the type's delete mode.
+      final token = _tokenEndingAt(edit.end);
+      if (token != null) {
+        switch (types.typeOf(token.type).tokenDeleteMode) {
+          case TokenDeleteMode.removeWhole:
+            break;
+          case TokenDeleteMode.selectThenRemove:
+            super.value = old.copyWith(
+              selection: TextSelection(
+                baseOffset: token.start,
+                extentOffset: token.end,
+              ),
+              composing: TextRange.empty,
+            );
+            return;
+          case TokenDeleteMode.degradeToText:
+            expand = false;
+        }
+      }
+    }
+    if (expand) {
       // Token atomicity is deferred until an IME composition commits.
       final expanded = expandEditForTokens(_rich, edit, types);
       if (expanded != edit) {
@@ -478,6 +756,7 @@ class RichComposerController extends TextEditingController {
     }
     var next = reconcile(_rich, edit, types);
     next = _styleInserted(next, edit, _pending);
+    final before = _trigger.value;
     _commit(
       next,
       selection,
@@ -485,6 +764,40 @@ class RichComposerController extends TextEditingController {
       composing: composing,
       keepPending: true,
     );
+
+    // A query ended with whitespace without a pick: let the trigger convert
+    // what was typed, for example `#topic` into a hashtag.
+    if (before != null &&
+        !isComposing &&
+        before.query.isNotEmpty &&
+        edit.isInsertion &&
+        edit.start == before.range.end &&
+        edit.replacement.isNotEmpty &&
+        edit.replacement.trim().isEmpty &&
+        _rich.text.startsWith(edit.replacement, edit.start) &&
+        _trigger.value?.range.start != before.range.start) {
+      final result = before.spec.unmatched(before.query);
+      if (result != null) {
+        _applyTriggerResult(result, before.range, false);
+        if (result is! SubmitNow) {
+          // The caret belongs after the whitespace the user typed.
+          final caret = this.selection.start + edit.replacement.length;
+          if (caret <= _rich.text.length) {
+            this.selection = TextSelection.collapsed(offset: caret);
+          }
+        }
+      }
+    }
+  }
+
+  Entity? _tokenEndingAt(int offset) {
+    for (final e in _rich.entities) {
+      if (e.end == offset &&
+          _registry.types.typeOf(e.type).kind == EntityKind.token) {
+        return e;
+      }
+    }
+    return null;
   }
 
   void _commit(
@@ -550,6 +863,7 @@ class RichComposerController extends TextEditingController {
     } finally {
       _applying = false;
     }
+    _updateTrigger();
     if (changed) {
       if (!notifies) notifyListeners();
       _changes.add(RichChange(before, proposed, cause));
@@ -594,6 +908,7 @@ class RichComposerController extends TextEditingController {
       style: style,
       composing: composing,
       highlight: _highlight ?? TextRange.empty,
+      trigger: _trigger.value?.range ?? TextRange.empty,
     );
     _spanCache = _SpanCache(span, style, theme, composing);
     return span;
@@ -604,6 +919,8 @@ class RichComposerController extends TextEditingController {
     _history.dispose();
     _changes.close();
     toolbarPanel.dispose();
+    _trigger.dispose();
+    _submissions.close();
     super.dispose();
   }
 }

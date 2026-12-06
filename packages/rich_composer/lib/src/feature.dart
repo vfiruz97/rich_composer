@@ -11,6 +11,7 @@ import 'features/link.dart';
 import 'features/spoiler.dart';
 import 'span_builder.dart';
 import 'toolbar_item.dart';
+import 'trigger.dart';
 
 /// One capability of the composer, such as basic styles or mentions.
 ///
@@ -86,6 +87,10 @@ abstract class FeatureRegistry {
   /// Adds a button to the selection toolbar. Items are sorted by
   /// [ToolbarItem.order]; a divider separates each hundred.
   void toolbarItem(ToolbarItem item);
+
+  /// Registers a suggestion trigger. When several triggers match, the one
+  /// registered first wins.
+  void trigger(TriggerSpec<Object?> spec);
 
   /// Registers a hook that can rewrite or veto every change. Interceptors
   /// run in registration order, before the controller's `onBeforeChange`.
