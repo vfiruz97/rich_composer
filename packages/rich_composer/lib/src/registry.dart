@@ -84,6 +84,21 @@ class ComposerRegistry implements FeatureRegistry, StylerLookup {
   void changeInterceptor(ChangeInterceptor interceptor) =>
       _interceptors.add(interceptor);
 
+  final Map<String, InputRule> _inputRules = {};
+  final Map<String, Detector> _detectors = {};
+
+  /// The registered typing rules, in registration order.
+  List<InputRule> get inputRules => _inputRules.values.toList();
+
+  /// The registered detectors, in registration order.
+  List<Detector> get detectors => _detectors.values.toList();
+
+  @override
+  void inputRule(InputRule rule) => _inputRules[rule.id] = rule;
+
+  @override
+  void detector(Detector detector) => _detectors[detector.id] = detector;
+
   @override
   SpanStyler? stylerOf(String typeId) => _stylers[typeId];
 

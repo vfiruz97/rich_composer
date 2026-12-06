@@ -26,6 +26,7 @@ class RichContextMenu extends StatefulWidget {
     this.items,
     this.formatLabel = 'Format',
     this.backLabel = 'Back',
+    this.richClipboard = true,
   });
 
   /// The composer's controller.
@@ -42,6 +43,10 @@ class RichContextMenu extends StatefulWidget {
 
   /// Label of the entry that returns to the standard actions.
   final String backLabel;
+
+  /// Whether Cut, Copy and Paste go through the controller, so that
+  /// formatting survives a copy and paste inside the app.
+  final bool richClipboard;
 
   @override
   State<RichContextMenu> createState() => _RichContextMenuState();
@@ -87,8 +92,31 @@ class _RichContextMenuState extends State<RichContextMenu> {
             ),
       ];
     } else {
+      void after() {
+        if (!state.mounted) return;
+        state.hideToolbar();
+        if (controller.selection.isValid) {
+          state.bringIntoView(controller.selection.extent);
+        }
+      }
+
       buttons = [
-        ...state.contextMenuButtonItems,
+        for (final item in state.contextMenuButtonItems)
+          if (!widget.richClipboard)
+            item
+          else
+            switch (item.type) {
+              ContextMenuButtonType.copy => item.copyWith(
+                onPressed: () => controller.copy().then((_) => after()),
+              ),
+              ContextMenuButtonType.cut => item.copyWith(
+                onPressed: () => controller.cut().then((_) => after()),
+              ),
+              ContextMenuButtonType.paste => item.copyWith(
+                onPressed: () => controller.paste().then((_) => after()),
+              ),
+              _ => item,
+            },
         if (canFormat)
           ContextMenuButtonItem(
             label: widget.formatLabel,

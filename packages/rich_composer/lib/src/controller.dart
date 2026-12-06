@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import 'package:flutter/widgets.dart';
 import 'package:rich_composer_core/rich_composer_core.dart';
@@ -12,6 +13,54 @@ import 'registry.dart';
 import 'span_builder.dart';
 import 'theme.dart';
 import 'trigger.dart';
+
+/// What a paste is about to insert, given to a [PasteHandler].
+class PasteRequest {
+  /// Creates a request.
+  const PasteRequest({
+    required this.text,
+    required this.fragment,
+    required this.controller,
+  });
+
+  /// The plain text on the system clipboard, if any.
+  final String? text;
+
+  /// The styled fragment, when [text] was copied from a composer in this
+  /// app.
+  final RichValue? fragment;
+
+  /// The controller being pasted into.
+  final RichComposerController controller;
+}
+
+/// Decides what a paste inserts. Return null for the default behaviour, or
+/// a value to insert instead; an empty value cancels the paste.
+///
+/// This is the place to read richer clipboard formats with a plugin of your
+/// choice:
+///
+/// ```dart
+/// pasteHandler: (request) async {
+///   final html = await myClipboard.readHtml();
+///   return html == null ? null : const HtmlCodec.foreign().decode(html);
+/// },
+/// ```
+typedef PasteHandler = FutureOr<RichValue?> Function(PasteRequest request);
+
+/// Writes a copied [fragment] to the clipboard. Return true when it did, or
+/// false to let the controller write the plain text.
+///
+/// ```dart
+/// copyHandler: (fragment) async {
+///   await myClipboard.write(
+///     text: fragment.text,
+///     html: const HtmlCodec().encode(fragment),
+///   );
+///   return true;
+/// },
+/// ```
+typedef CopyHandler = FutureOr<bool> Function(RichValue fragment);
 
 /// What caused a change of the composer's value.
 enum ChangeCause {
@@ -84,6 +133,11 @@ class RichComposerController extends TextEditingController {
     String? text,
     List<ComposerFeature>? features,
     this.onBeforeChange,
+    this.markdownShortcuts = true,
+    this.disabledInputRules = const {},
+    this.parseMarkdownOnPaste = false,
+    this.pasteHandler,
+    this.copyHandler,
     int historyLimit = 100,
     Duration typingUndoWindow = const Duration(milliseconds: 500),
   }) : assert(value == null || text == null),
@@ -96,6 +150,29 @@ class RichComposerController extends TextEditingController {
     _registry = ComposerRegistry(_features);
     _rich = normalize(value ?? RichValue(text ?? ''), _registry.types);
   }
+
+  /// Whether Markdown typed in the field is converted, so that `**text**`
+  /// becomes bold. Switches every registered [InputRule] on or off.
+  bool markdownShortcuts;
+
+  /// Ids of typing rules that stay off while [markdownShortcuts] is on.
+  ///
+  /// ```dart
+  /// RichComposerController(
+  ///   disabledInputRules: {InputRuleIds.italicUnderscore},
+  /// );
+  /// ```
+  Set<String> disabledInputRules;
+
+  /// Whether pasted plain text is read as Markdown.
+  bool parseMarkdownOnPaste;
+
+  /// Decides what a paste inserts. See [PasteHandler].
+  PasteHandler? pasteHandler;
+
+  /// Takes over writing a copied fragment to the clipboard. See
+  /// [CopyHandler].
+  CopyHandler? copyHandler;
 
   /// Called before every change. Return `proposed` or null to accept it,
   /// `old` to veto it, or another value to rewrite it.
@@ -219,8 +296,37 @@ class RichComposerController extends TextEditingController {
   /// ```dart
   /// final json = controller.encode(const EntitiesJsonCodec());
   /// ```
-  T encode<T>(RichCodec<T> codec, {bool trim = false}) =>
-      codec.encode(trim ? trimValue(_rich, _registry.types) : _rich);
+  ///
+  /// With [includeDetected] the entities found by detectors, such as typed
+  /// web addresses, are part of the output.
+  T encode<T>(
+    RichCodec<T> codec, {
+    bool trim = false,
+    bool includeDetected = false,
+  }) {
+    final value = includeDetected ? valueWithDetected : _rich;
+    return codec.encode(trim ? trimValue(value, _registry.types) : value);
+  }
+
+  /// The entities currently found by the registered detectors. They are
+  /// drawn in the field but are not part of [entities].
+  List<Entity> get detected {
+    if (!identical(_detectedFor, _rich)) {
+      _detectedFor = _rich;
+      final detectors = _registry.detectors;
+      _detected = detectors.isEmpty
+          ? const []
+          : detectEntities(_rich, detectors, _registry.types);
+    }
+    return _detected;
+  }
+
+  /// [richValue] together with the [detected] entities.
+  RichValue get valueWithDetected =>
+      withDetected(_rich, detected, _registry.types);
+
+  RichValue? _detectedFor;
+  List<Entity> _detected = const [];
 
   /// Replaces the value with [input] parsed by [codec].
   void decode<T>(RichCodec<T> codec, T input) =>
@@ -754,8 +860,28 @@ class RichComposerController extends TextEditingController {
         composing = TextRange.empty;
       }
     }
-    var next = reconcile(_rich, edit, types);
-    next = _styleInserted(next, edit, _pending);
+    RichValue next;
+    final copied = _copied;
+    if (!isComposing &&
+        copied != null &&
+        !copied.isPlain &&
+        edit.replacement.length > 1 &&
+        edit.replacement == copied.text &&
+        !_plainOnly(edit.start, edit.end)) {
+      // A paste that did not go through [paste], such as one from the
+      // system menu: the text matches what was copied here, so its entities
+      // come back with it.
+      next = insertFragment(
+        _rich,
+        edit.start,
+        edit.end,
+        _registered(copied),
+        types,
+      );
+    } else {
+      next = reconcile(_rich, edit, types);
+      next = _styleInserted(next, edit, _pending);
+    }
     final before = _trigger.value;
     _commit(
       next,
@@ -764,6 +890,15 @@ class RichComposerController extends TextEditingController {
       composing: composing,
       keepPending: true,
     );
+
+    if (!isComposing &&
+        edit.replacement.length == 1 &&
+        selection.isCollapsed &&
+        selection.start == edit.start + 1 &&
+        identical(_rich, next) &&
+        _applyInputRules(selection.start)) {
+      return;
+    }
 
     // A query ended with whitespace without a pick: let the trigger convert
     // what was typed, for example `#topic` into a hashtag.
@@ -787,6 +922,131 @@ class RichComposerController extends TextEditingController {
           }
         }
       }
+    }
+  }
+
+  /// Runs the typing rules on the text before [caret]. The rewrite is its
+  /// own undo step, so one undo brings back the characters as typed.
+  bool _applyInputRules(int caret) {
+    if (!markdownShortcuts) return false;
+    for (final rule in _registry.inputRules) {
+      if (disabledInputRules.contains(rule.id)) continue;
+      final result = rule.apply(_rich, caret, _registry.types);
+      if (result == null) continue;
+      _commit(
+        normalize(result.value, _registry.types),
+        TextSelection.collapsed(offset: result.caret),
+        ChangeCause.command,
+      );
+      if (result.endedTypes.isNotEmpty) {
+        final inherited = _inheritedAt(selection.start);
+        if (inherited.any(result.endedTypes.contains)) {
+          _pending = inherited..removeAll(result.endedTypes);
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
+  // ---- clipboard ----
+
+  /// The last fragment copied or cut from any composer in this app.
+  static RichValue? _copied;
+
+  static String _unixLines(String text) => text.replaceAll('\r\n', '\n');
+
+  RichValue _registered(RichValue value) {
+    final types = _registry.types;
+    if (value.entities.every((e) => types.contains(e.type))) return value;
+    return RichValue(value.text, [
+      for (final e in value.entities)
+        if (types.contains(e.type)) e,
+    ]);
+  }
+
+  /// Whether text put in `[start, end)` lands inside a type that takes no
+  /// formatting, such as inline code.
+  bool _plainOnly(int start, int end) {
+    final types = _registry.types;
+    for (final e in _rich.entities) {
+      final type = types.typeOf(e.type);
+      if (type.kind == EntityKind.token) continue;
+      if (!type.excludes.contains(EntityType.anyStyle) &&
+          !type.excludes.contains(EntityType.any)) {
+        continue;
+      }
+      final inside = e.start < start || type.edges.growsAtStart;
+      final before = end < e.end || type.edges.growsAtEnd;
+      if (e.start <= start && end <= e.end && inside && before) return true;
+    }
+    return false;
+  }
+
+  /// Copies the selection: plain text to the system clipboard, and the
+  /// styled fragment to an in-app clipboard that [paste] restores exactly.
+  ///
+  /// Returns false when nothing is selected.
+  Future<bool> copy() async {
+    final s = selection;
+    if (!s.isValid || s.isCollapsed) return false;
+    final fragment = sliceValue(_rich, s.start, s.end, _registry.types);
+    _copied = fragment;
+    final handled = await copyHandler?.call(fragment) ?? false;
+    if (!handled) await Clipboard.setData(ClipboardData(text: fragment.text));
+    return true;
+  }
+
+  /// Copies the selection like [copy] and removes it.
+  Future<void> cut() async {
+    final s = selection;
+    if (!await copy()) return;
+    if (selection == s) insertText('');
+  }
+
+  /// Pastes from the clipboard in place of the selection.
+  ///
+  /// A fragment copied from a composer in this app comes back with its
+  /// entities. Other text is inserted as plain text with the styles at the
+  /// caret, or parsed as Markdown with [parseMarkdownOnPaste]. A
+  /// [pasteHandler] can replace all of that. Inside inline code a paste is
+  /// always plain.
+  Future<void> paste() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text == null ? null : _unixLines(data!.text!);
+    final copied = _copied;
+    final own = copied != null && _unixLines(copied.text) == text
+        ? copied
+        : null;
+    final custom = await pasteHandler?.call(
+      PasteRequest(text: text, fragment: own, controller: this),
+    );
+    final RichValue? incoming;
+    if (custom != null) {
+      incoming = custom;
+    } else if (own != null) {
+      incoming = own;
+    } else if (text == null || text.isEmpty) {
+      incoming = null;
+    } else if (parseMarkdownOnPaste) {
+      incoming = const MarkdownCodec().decode(text);
+    } else {
+      incoming = RichValue(text);
+    }
+    if (incoming != null) insertPasted(incoming);
+  }
+
+  /// Inserts [incoming] the way a paste does: entities of types this
+  /// controller does not have are dropped, and inside inline code only the
+  /// text is kept.
+  void insertPasted(RichValue incoming) {
+    if (incoming.text.isEmpty) return;
+    final r = _clamp(_selection);
+    final kept = _registered(incoming);
+    if (kept.isPlain || _plainOnly(r.start, r.end)) {
+      insertText(kept.text);
+    } else {
+      insertValue(kept);
     }
   }
 
@@ -878,7 +1138,7 @@ class RichComposerController extends TextEditingController {
   /// Text.rich(controller.toSpan(context));
   /// ```
   InlineSpan toSpan(BuildContext context, {TextStyle? style}) => buildRichSpan(
-    value: _rich,
+    value: valueWithDetected,
     stylers: _registry,
     theme: RichComposerTheme.of(context),
     style: style,
@@ -902,7 +1162,7 @@ class RichComposerController extends TextEditingController {
       return cache.span;
     }
     final span = buildRichSpan(
-      value: _rich,
+      value: valueWithDetected,
       stylers: _registry,
       theme: theme,
       style: style,

@@ -95,6 +95,15 @@ abstract class FeatureRegistry {
   /// Registers a hook that can rewrite or veto every change. Interceptors
   /// run in registration order, before the controller's `onBeforeChange`.
   void changeInterceptor(ChangeInterceptor interceptor);
+
+  /// Registers a rule that rewrites what was just typed, such as turning
+  /// `**text**` into bold. Rules are tried in registration order and the
+  /// first match wins.
+  void inputRule(InputRule rule);
+
+  /// Registers a detector whose matches are drawn like entities without
+  /// being stored in the value.
+  void detector(Detector detector);
 }
 
 /// Inspects a change before it is applied.

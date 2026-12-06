@@ -16,10 +16,21 @@ import '../toolbar_item.dart';
 /// | Underline | Mod+U |
 /// | Strikethrough | Mod+Shift+X |
 ///
-/// Each style can be switched off, and so can the shortcuts:
+/// Typing Markdown applies a style when the closing delimiter arrives:
+///
+/// | Typed | Result | Rule id |
+/// | --- | --- | --- |
+/// | `**text**` | bold | [InputRuleIds.boldStars] |
+/// | `__text__` | bold, or underline with [underscoreUnderline] | [InputRuleIds.doubleUnderscore] |
+/// | `*text*` | italic | [InputRuleIds.italicStar] |
+/// | `_text_` | italic | [InputRuleIds.italicUnderscore] |
+/// | `~~text~~` | strikethrough | [InputRuleIds.strikeTildes] |
+///
+/// Each style can be switched off, and so can the shortcuts and the rules:
 ///
 /// ```dart
 /// const BasicStylesFeature(underline: false, shortcuts: false);
+/// const BasicStylesFeature(markdown: false);
 /// ```
 class BasicStylesFeature extends ComposerFeature {
   /// Creates the feature with every style enabled by default.
@@ -29,6 +40,8 @@ class BasicStylesFeature extends ComposerFeature {
     this.underline = true,
     this.strike = true,
     this.shortcuts = true,
+    this.markdown = true,
+    this.underscoreUnderline = false,
   });
 
   /// Whether bold is available.
@@ -45,6 +58,12 @@ class BasicStylesFeature extends ComposerFeature {
 
   /// Whether the keyboard shortcuts are registered.
   final bool shortcuts;
+
+  /// Whether the Markdown typing rules are registered.
+  final bool markdown;
+
+  /// Whether typing `__text__` underlines instead of making bold.
+  final bool underscoreUnderline;
 
   @override
   String get id => 'basicStyles';
@@ -114,5 +133,79 @@ class BasicStylesFeature extends ComposerFeature {
         order: 40,
       ),
     );
+
+    if (!markdown) return;
+    // Double delimiters come first so that `**` is never read as two `*`.
+    if (bold) {
+      registry.inputRule(
+        const DelimiterRule(
+          id: InputRuleIds.boldStars,
+          delimiter: '**',
+          typeId: TypeIds.bold,
+        ),
+      );
+    }
+    if (underscoreUnderline ? underline : bold) {
+      registry.inputRule(
+        DelimiterRule(
+          id: InputRuleIds.doubleUnderscore,
+          delimiter: '__',
+          typeId: underscoreUnderline ? TypeIds.underline : TypeIds.bold,
+          wordStart: true,
+        ),
+      );
+    }
+    if (strike) {
+      registry.inputRule(
+        const DelimiterRule(
+          id: InputRuleIds.strikeTildes,
+          delimiter: '~~',
+          typeId: TypeIds.strike,
+        ),
+      );
+    }
+    if (italic) {
+      registry
+        ..inputRule(
+          const DelimiterRule(
+            id: InputRuleIds.italicStar,
+            delimiter: '*',
+            typeId: TypeIds.italic,
+          ),
+        )
+        ..inputRule(
+          const DelimiterRule(
+            id: InputRuleIds.italicUnderscore,
+            delimiter: '_',
+            typeId: TypeIds.italic,
+            wordStart: true,
+          ),
+        );
+    }
   }
+}
+
+/// The ids of the built-in Markdown typing rules, for
+/// `RichComposerController.disabledInputRules`.
+abstract final class InputRuleIds {
+  /// `**text**` makes bold.
+  static const boldStars = 'bold.stars';
+
+  /// `__text__` makes bold or underline.
+  static const doubleUnderscore = 'doubleUnderscore';
+
+  /// `*text*` makes italic.
+  static const italicStar = 'italic.star';
+
+  /// `_text_` makes italic.
+  static const italicUnderscore = 'italic.underscore';
+
+  /// `~~text~~` makes strikethrough.
+  static const strikeTildes = 'strike.tildes';
+
+  /// `` `text` `` makes monospace.
+  static const codeBacktick = 'code.backtick';
+
+  /// `||text||` makes a spoiler.
+  static const spoilerPipes = 'spoiler.pipes';
 }

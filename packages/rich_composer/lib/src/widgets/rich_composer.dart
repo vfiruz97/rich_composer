@@ -72,6 +72,7 @@ class RichComposer extends StatefulWidget {
     this.autofocus = false,
     this.textCapitalization = TextCapitalization.sentences,
     this.inputFormatters,
+    this.contentInsertionConfiguration,
   });
 
   /// Holds the value. Create one to read the text, format it or set features.
@@ -175,6 +176,10 @@ class RichComposer extends StatefulWidget {
 
   /// Formatters applied to typed text before entities are reconciled.
   final List<TextInputFormatter>? inputFormatters;
+
+  /// Receives images and other files inserted from the keyboard or the
+  /// clipboard. The composer does not handle them itself.
+  final ContentInsertionConfiguration? contentInsertionConfiguration;
 
   @override
   State<RichComposer> createState() => RichComposerState();
@@ -355,6 +360,7 @@ class RichComposerState extends State<RichComposer> {
       autofocus: widget.autofocus,
       textCapitalization: widget.textCapitalization,
       inputFormatters: widget.inputFormatters,
+      contentInsertionConfiguration: widget.contentInsertionConfiguration,
       keyboardType: TextInputType.multiline,
       textInputAction: submitsFromKeyboard
           ? TextInputAction.send

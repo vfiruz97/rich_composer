@@ -27,6 +27,7 @@ class RichComposerShortcuts extends StatelessWidget {
     required this.child,
     this.shortcuts,
     this.extraShortcuts = const {},
+    this.richClipboard = true,
   });
 
   /// The controller that commands act on.
@@ -46,6 +47,11 @@ class RichComposerShortcuts extends StatelessWidget {
 
   /// Bindings added on top of [shortcuts].
   final Map<ComposerShortcut, ComposerCommand> extraShortcuts;
+
+  /// Whether copy, cut and paste from the keyboard go through the
+  /// controller, so that formatting survives a copy and paste inside the
+  /// app.
+  final bool richClipboard;
 
   @override
   Widget build(BuildContext context) {
@@ -67,6 +73,10 @@ class RichComposerShortcuts extends StatelessWidget {
             RedoTextIntent: CallbackAction<RedoTextIntent>(
               onInvoke: (_) => controller.redo(),
             ),
+            if (richClipboard) ...{
+              CopySelectionTextIntent: _CopyAction(controller),
+              PasteTextIntent: _PasteAction(controller),
+            },
           },
           child: Shortcuts(
             shortcuts: {
@@ -97,6 +107,63 @@ class _CommandAction extends Action<ComposerCommandIntent> {
   @override
   Object? invoke(ComposerCommandIntent intent) {
     intent.command.run(controller);
+    return null;
+  }
+}
+
+/// The field that currently has the focus, when it edits [controller].
+EditableTextState? _focusedField(RichComposerController controller) {
+  final context = primaryFocus?.context;
+  if (context == null) return null;
+  final state = context.findAncestorStateOfType<EditableTextState>();
+  return state != null && identical(state.widget.controller, controller)
+      ? state
+      : null;
+}
+
+void _afterClipboardEdit(RichComposerController controller) {
+  final field = _focusedField(controller);
+  if (field == null || !field.mounted) return;
+  field.hideToolbar();
+  if (controller.selection.isValid) {
+    field.bringIntoView(controller.selection.extent);
+  }
+}
+
+class _CopyAction extends Action<CopySelectionTextIntent> {
+  _CopyAction(this.controller);
+
+  final RichComposerController controller;
+
+  @override
+  bool isEnabled(CopySelectionTextIntent intent) {
+    final s = controller.selection;
+    return s.isValid && !s.isCollapsed;
+  }
+
+  @override
+  Object? invoke(CopySelectionTextIntent intent) {
+    final field = _focusedField(controller);
+    if (field != null && field.widget.obscureText) return null;
+    final readOnly = field?.widget.readOnly ?? false;
+    if (intent.collapseSelection && !readOnly) {
+      controller.cut().then((_) => _afterClipboardEdit(controller));
+    } else {
+      controller.copy();
+    }
+    return null;
+  }
+}
+
+class _PasteAction extends Action<PasteTextIntent> {
+  _PasteAction(this.controller);
+
+  final RichComposerController controller;
+
+  @override
+  Object? invoke(PasteTextIntent intent) {
+    if (_focusedField(controller)?.widget.readOnly ?? false) return null;
+    controller.paste().then((_) => _afterClipboardEdit(controller));
     return null;
   }
 }

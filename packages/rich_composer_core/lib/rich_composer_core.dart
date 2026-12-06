@@ -6,8 +6,12 @@ library;
 
 export 'src/boundaries.dart';
 export 'src/codec.dart';
+export 'src/detector.dart';
 export 'src/entity.dart';
+export 'src/html_codec.dart';
+export 'src/input_rule.dart';
 export 'src/invariants.dart';
+export 'src/markdown_codec.dart';
 export 'src/normalize.dart';
 export 'src/operations.dart';
 export 'src/reconcile.dart';

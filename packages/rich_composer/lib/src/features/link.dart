@@ -29,6 +29,7 @@ class LinkFeature extends ComposerFeature {
   const LinkFeature({
     this.normalizer = defaultNormalizer,
     this.shortcuts = true,
+    this.detect = false,
     this.hintText = 'Enter URL',
     this.backLabel = 'Back',
     this.applyLabel = 'Apply link',
@@ -37,6 +38,49 @@ class LinkFeature extends ComposerFeature {
 
   /// Validates and cleans up a typed URL.
   final LinkNormalizer normalizer;
+
+  /// Whether web addresses typed in the text are drawn as links.
+  ///
+  /// Detected links are not stored in the value. To send them, encode with
+  /// `includeDetected: true`:
+  ///
+  /// ```dart
+  /// controller.encode(const EntitiesJsonCodec(), includeDetected: true);
+  /// ```
+  final bool detect;
+
+  /// The id of the detector registered by [detect].
+  static const String detectorId = 'link.url';
+
+  static final RegExp _url = RegExp(
+    r'''\b(?:https?://|www\.)[^\s<>"']+''',
+    caseSensitive: false,
+  );
+  static final RegExp _trailing = RegExp(r'''[.,;:!?'")\]]+$''');
+
+  static Entity? _detected(Match match) {
+    var url = match[0]!;
+    // Punctuation that ends the sentence is not part of the address, and
+    // neither is a bracket that was opened before it.
+    final tail = _trailing.firstMatch(url);
+    if (tail != null) {
+      var cut = tail.start;
+      while (cut < url.length &&
+          url[cut] == ')' &&
+          '('.allMatches(url.substring(0, cut)).length >
+              ')'.allMatches(url.substring(0, cut)).length) {
+        cut++;
+      }
+      url = url.substring(0, cut);
+    }
+    if (url.length < 5) return null;
+    final href = url.toLowerCase().startsWith('www.') ? 'https://$url' : url;
+    final uri = Uri.tryParse(href);
+    if (uri == null || !uri.host.contains('.')) return null;
+    return Entity(TypeIds.link, match.start, match.start + url.length, {
+      EntityKeys.href: href,
+    });
+  }
 
   /// Whether the keyboard shortcut is registered.
   final bool shortcuts;
@@ -106,6 +150,11 @@ class LinkFeature extends ComposerFeature {
         (base, entity, theme) => base.copyWith(color: theme.accentColor),
       ),
     );
+    if (detect) {
+      registry.detector(
+        Detector(id: detectorId, pattern: _url, entity: _detected),
+      );
+    }
     const command = ComposerCommand(id: TypeIds.link, run: _open);
     registry.command(command);
     if (shortcuts) {

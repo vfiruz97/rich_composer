@@ -3,10 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rich_composer_core/rich_composer_core.dart';
 
 import '../feature.dart';
+import 'basic_styles.dart' show InputRuleIds;
 import '../span_builder.dart';
 import '../toolbar_item.dart';
 
-/// Inline monospace text. Shortcut: Mod+Shift+M.
+/// Inline monospace text. Shortcut: Mod+Shift+M. Typing `` `text` `` applies
+/// it.
 ///
 /// Monospace excludes every other style: applying it clears them from the
 /// range, and their toolbar buttons are disabled inside it.
@@ -16,7 +18,10 @@ import '../toolbar_item.dart';
 /// ```
 class CodeFeature extends ComposerFeature {
   /// Creates the feature.
-  const CodeFeature({this.shortcuts = true});
+  const CodeFeature({this.shortcuts = true, this.markdown = true});
+
+  /// Whether typing backticks around text applies the style.
+  final bool markdown;
 
   /// Whether the keyboard shortcut is registered.
   final bool shortcuts;
@@ -52,5 +57,14 @@ class CodeFeature extends ComposerFeature {
         order: 50,
       ),
     );
+    if (markdown) {
+      registry.inputRule(
+        const DelimiterRule(
+          id: InputRuleIds.codeBacktick,
+          delimiter: '`',
+          typeId: TypeIds.code,
+        ),
+      );
+    }
   }
 }
