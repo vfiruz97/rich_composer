@@ -28,15 +28,44 @@ enum Coverage {
 /// styles are clipped. Tokens and blocks still win over a new style, which is
 /// split around them.
 ///
+/// With [force] set to false a new style also yields to existing entities
+/// whose type excludes it, and is applied only around them. This is what a
+/// toolbar toggle wants: Bold over a selection that contains inline code
+/// leaves the code alone.
+///
 /// ```dart
 /// final v = applyEntity(RichValue('Hello'), Entity('bold', 0, 5), registry);
 /// ```
 RichValue applyEntity(
-        RichValue value, Entity entity, EntityRegistry registry) =>
-    RichValue(
-      value.text,
-      normalizeEntities(value.text, [...value.entities, entity], registry),
-    );
+  RichValue value,
+  Entity entity,
+  EntityRegistry registry, {
+  bool force = true,
+}) {
+  var added = [entity];
+  final type = registry.typeOf(entity.type);
+  if (!force && type.kind == EntityKind.style) {
+    for (final other in value.inRange(entity.start, entity.end)) {
+      if (!registry.typeOf(other.type).excludesType(type)) continue;
+      added = [
+        for (final piece in added) ...[
+          if (!piece.overlaps(other.start, other.end))
+            piece
+          else ...[
+            if (piece.start < other.start)
+              piece.moved(piece.start, other.start),
+            if (piece.end > other.end) piece.moved(other.end, piece.end),
+          ],
+        ],
+      ];
+    }
+    if (added.isEmpty) return value;
+  }
+  return RichValue(
+    value.text,
+    normalizeEntities(value.text, [...value.entities, ...added], registry),
+  );
+}
 
 /// Removes type [typeId] from `[start, end)`.
 ///
@@ -66,9 +95,10 @@ RichValue clearFormatting(
 
 /// Reports how much of `[start, end)` carries type [typeId].
 ///
-/// Parts of the range occupied by tokens or blocks that exclude the type are
-/// ignored, so a selection that spans bold text and a mention still counts as
-/// fully bold. If nothing else is left the result is [Coverage.blocked].
+/// Parts of the range occupied by entities that exclude the type are ignored,
+/// so a selection that spans bold text and a mention still counts as fully
+/// bold. If nothing else is left the result is [Coverage.blocked]: bold is
+/// blocked inside inline code or a code block.
 /// Entities with data are matched only when [data] is null or equal.
 Coverage coverageOf(
   RichValue value,
@@ -92,8 +122,9 @@ Coverage coverageOf(
       continue;
     }
     final other = registry.typeOf(entity.type);
-    if (other.kind.index > type.kind.index &&
-        EntityType.conflict(type, other)) {
+    if (other.excludesType(type) ||
+        (other.kind.index > type.kind.index &&
+            EntityType.conflict(type, other))) {
       blocked.add((s, e));
     }
   }

@@ -1,0 +1,580 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:rich_composer_core/rich_composer_core.dart';
+import 'package:rich_composer_core/rich_composer_core.dart' as core;
+
+import 'feature.dart';
+import 'history.dart';
+import 'registry.dart';
+import 'span_builder.dart';
+import 'theme.dart';
+
+/// What caused a change of the composer's value.
+enum ChangeCause {
+  /// The user typed, deleted, pasted or used the IME in the field.
+  input,
+
+  /// A formatting command, from a shortcut, the toolbar or the app.
+  command,
+
+  /// The app replaced the value (`richValue =`, `text =`, `clear`, `decode`).
+  programmatic,
+
+  /// Undo or redo.
+  history,
+}
+
+/// The state of a style for the current selection, for toolbar buttons.
+enum StyleState {
+  /// The whole selection has the style, or it applies to text typed next.
+  on,
+
+  /// No part of the selection has the style.
+  off,
+
+  /// Part of the selection has the style.
+  mixed,
+
+  /// The style cannot be applied here, for example bold inside code.
+  disabled,
+}
+
+/// A change of value, delivered on [RichComposerController.changes].
+@immutable
+class RichChange {
+  /// Creates a change record.
+  const RichChange(this.before, this.after, this.cause);
+
+  /// The value before the change.
+  final RichValue before;
+
+  /// The value after the change.
+  final RichValue after;
+
+  /// What caused it.
+  final ChangeCause cause;
+}
+
+/// A [TextEditingController] whose value is plain text plus entity ranges.
+///
+/// It works with a stock [TextField], which keeps IME, autocorrect, selection
+/// handles and accessibility intact:
+///
+/// ```dart
+/// final controller = RichComposerController();
+/// TextField(controller: controller, maxLines: null);
+///
+/// controller.toggle(TypeIds.bold);     // style the selection
+/// print(controller.rawText);           // plain text
+/// print(controller.encode(const EntitiesJsonCodec())); // text + entities
+/// ```
+///
+/// Every capability comes from a [ComposerFeature]; pass [features] to pick
+/// them. The controller can also be used with no widget at all.
+class RichComposerController extends TextEditingController {
+  /// Creates a controller.
+  ///
+  /// Start from a rich [value] or from plain [text], not both.
+  RichComposerController({
+    RichValue? value,
+    String? text,
+    List<ComposerFeature>? features,
+    this.onBeforeChange,
+    int historyLimit = 100,
+    Duration typingUndoWindow = const Duration(milliseconds: 500),
+  }) : assert(value == null || text == null),
+       _features = List.unmodifiable(features ?? ComposerFeature.defaults),
+       _history = ComposerHistory(
+         limit: historyLimit,
+         coalesce: typingUndoWindow,
+       ),
+       super(text: value?.text ?? text) {
+    _registry = ComposerRegistry(_features);
+    _rich = normalize(value ?? RichValue(text ?? ''), _registry.types);
+  }
+
+  /// Called before every change. Return `proposed` or null to accept it,
+  /// `old` to veto it, or another value to rewrite it.
+  ///
+  /// ```dart
+  /// onBeforeChange: (old, proposed, cause) =>
+  ///     proposed.text.length > 4096 ? old : proposed,
+  /// ```
+  ChangeInterceptor? onBeforeChange;
+
+  List<ComposerFeature> _features;
+  late ComposerRegistry _registry;
+  late RichValue _rich;
+  final ComposerHistory _history;
+  final StreamController<RichChange> _changes =
+      StreamController<RichChange>.broadcast(sync: true);
+
+  Set<String>? _pending;
+  bool _applying = false;
+  _SpanCache? _spanCache;
+
+  // ---- features ----
+
+  /// The features in use. Assigning a new list re-registers everything on the
+  /// live controller; entities of removed types stay stored and render plain.
+  List<ComposerFeature> get features => _features;
+  set features(List<ComposerFeature> value) {
+    _features = List.unmodifiable(value);
+    _registry = ComposerRegistry(_features);
+    _rich = normalize(_rich, _registry.types);
+    _pending = null;
+    _spanCache = null;
+    notifyListeners();
+  }
+
+  /// What the features registered: types, stylers, commands and shortcuts.
+  ComposerRegistry get registry => _registry;
+
+  // ---- read ----
+
+  /// The plain text, same as [text].
+  String get rawText => _rich.text;
+
+  /// The entities over [rawText]. Unmodifiable.
+  List<Entity> get entities => _rich.entities;
+
+  /// The text and entities as one immutable value.
+  RichValue get richValue => _rich;
+
+  /// Replaces the whole value. The caret moves to the end.
+  set richValue(RichValue value) {
+    _commit(
+      normalize(value, _registry.types),
+      TextSelection.collapsed(offset: value.text.length),
+      ChangeCause.programmatic,
+    );
+  }
+
+  /// Whether the text is empty or only whitespace.
+  bool get isBlank => _rich.text.trim().isEmpty;
+
+  /// Converts the value with [codec].
+  ///
+  /// ```dart
+  /// final json = controller.encode(const EntitiesJsonCodec());
+  /// ```
+  T encode<T>(RichCodec<T> codec, {bool trim = false}) =>
+      codec.encode(trim ? trimValue(_rich, _registry.types) : _rich);
+
+  /// Replaces the value with [input] parsed by [codec].
+  void decode<T>(RichCodec<T> codec, T input) =>
+      richValue = codec.decode(input);
+
+  /// A stream of every value change with its cause.
+  Stream<RichChange> get changes => _changes.stream;
+
+  @override
+  set text(String newText) => richValue = RichValue(newText);
+
+  @override
+  void clear() => richValue = RichValue.empty;
+
+  // ---- selection state ----
+
+  TextSelection get _selection {
+    final s = selection;
+    return s.isValid ? s : TextSelection.collapsed(offset: _rich.text.length);
+  }
+
+  /// The style ids that text typed at [offset] would take by the edge rules.
+  Set<String> _inheritedAt(int offset) => {
+    for (final e in _rich.entities)
+      if (_inherits(e, offset)) e.type,
+  };
+
+  bool _inherits(Entity e, int offset) {
+    final type = _registry.types.typeOf(e.type);
+    if (type.kind != EntityKind.style) return false;
+    return (e.start < offset && offset < e.end) ||
+        (offset == e.end && type.edges.growsAtEnd) ||
+        (offset == e.start && type.edges.growsAtStart);
+  }
+
+  /// The ids of the styles on [selection] (default: the current selection).
+  ///
+  /// For a range these are the styles covering all of it. For a caret they
+  /// are the styles the next typed character will get.
+  Set<String> stylesAt([TextSelection? selection]) {
+    final s = selection ?? _selection;
+    if (s.isCollapsed) {
+      return selection == null && _pending != null
+          ? Set.of(_pending!)
+          : _inheritedAt(s.start);
+    }
+    return {
+      for (final type in _registry.types.types)
+        if (type.kind == EntityKind.style &&
+            coverageOf(_rich, type.id, s.start, s.end, _registry.types) ==
+                Coverage.full)
+          type.id,
+    };
+  }
+
+  /// The toggle state of [typeId] for the current selection.
+  StyleState stateOf(String typeId) {
+    final s = _selection;
+    final types = _registry.types;
+    if (!s.isCollapsed) {
+      return switch (coverageOf(_rich, typeId, s.start, s.end, types)) {
+        Coverage.full => StyleState.on,
+        Coverage.partial => StyleState.mixed,
+        Coverage.none => StyleState.off,
+        Coverage.blocked => StyleState.disabled,
+      };
+    }
+    final type = types.typeOf(typeId);
+    final caret = s.start;
+    for (final e in _rich.entities) {
+      if (e.type == typeId) continue;
+      final other = types.typeOf(e.type);
+      final inside = switch (other.kind) {
+        EntityKind.style => _inherits(e, caret),
+        EntityKind.token => e.start < caret && caret < e.end,
+        EntityKind.block => e.start <= caret && caret <= e.end,
+      };
+      if (!inside) continue;
+      if (other.excludesType(type) ||
+          (other.kind.index > type.kind.index &&
+              EntityType.conflict(type, other))) {
+        return StyleState.disabled;
+      }
+    }
+    return stylesAt().contains(typeId) ? StyleState.on : StyleState.off;
+  }
+
+  // ---- formatting ----
+
+  /// Toggles style [typeId] on the selection.
+  ///
+  /// With a range: removes the style if all of the range has it, otherwise
+  /// applies it to the whole range. With a caret: flips the style for the
+  /// text typed next, leaving existing text untouched.
+  void toggle(String typeId, {Map<String, Object?> data = const {}}) {
+    final state = stateOf(typeId);
+    if (state == StyleState.disabled) return;
+    final s = _selection;
+    if (s.isCollapsed) {
+      final pending = _pending ?? _inheritedAt(s.start);
+      _pending = pending.contains(typeId)
+          ? (pending.toSet()..remove(typeId))
+          : {...pending, typeId};
+      notifyListeners();
+      return;
+    }
+    setStyle(typeId, state != StyleState.on, data: data);
+  }
+
+  /// Applies or removes style [typeId] on [range] (default: the selection).
+  void setStyle(
+    String typeId,
+    bool on, {
+    TextRange? range,
+    Map<String, Object?> data = const {},
+  }) {
+    final r = _clamp(range ?? _selection);
+    if (r.isCollapsed) return;
+    final types = _registry.types;
+    final next = on
+        ? applyEntity(
+            _rich,
+            Entity(typeId, r.start, r.end, data),
+            types,
+            force: false,
+          )
+        : removeType(_rich, typeId, r.start, r.end, types);
+    _commit(next, selection, ChangeCause.command, composing: value.composing);
+  }
+
+  /// Removes every style from [range] (default: the selection). Tokens and
+  /// blocks are kept. With a caret, clears the styles for text typed next.
+  void clearFormatting({TextRange? range}) {
+    final r = _clamp(range ?? _selection);
+    if (r.isCollapsed) {
+      if (range == null && stylesAt().isNotEmpty) {
+        _pending = {};
+        notifyListeners();
+      }
+      return;
+    }
+    _commit(
+      core.clearFormatting(_rich, r.start, r.end, _registry.types),
+      selection,
+      ChangeCause.command,
+      composing: value.composing,
+    );
+  }
+
+  /// Inserts [text] in place of [replacing] (default: the selection) and puts
+  /// the caret after it.
+  ///
+  /// When [styles] is given the inserted text gets exactly those style ids;
+  /// otherwise it takes the styles at the insertion point.
+  void insertText(String text, {Set<String>? styles, TextRange? replacing}) {
+    final r = _clamp(replacing ?? _selection);
+    final edit = expandEditForTokens(
+      _rich,
+      TextEdit(r.start, r.end, text),
+      _registry.types,
+    );
+    var next = reconcile(_rich, edit, _registry.types);
+    next = _styleInserted(next, edit, styles ?? _pending);
+    _commit(
+      next,
+      TextSelection.collapsed(offset: edit.start + text.length),
+      ChangeCause.command,
+    );
+  }
+
+  /// Inserts a rich [fragment] in place of [replacing] (default: the
+  /// selection), keeping its entities, and puts the caret after it.
+  void insertValue(RichValue fragment, {TextRange? replacing}) {
+    final r = _clamp(replacing ?? _selection);
+    final edit = expandEditForTokens(
+      _rich,
+      TextEdit(r.start, r.end, fragment.text),
+      _registry.types,
+    );
+    _commit(
+      insertFragment(_rich, edit.start, edit.end, fragment, _registry.types),
+      TextSelection.collapsed(offset: edit.start + fragment.text.length),
+      ChangeCause.command,
+    );
+  }
+
+  TextRange _clamp(TextRange range) {
+    final length = _rich.text.length;
+    if (!range.isValid) return TextRange.collapsed(length);
+    return TextRange(
+      start: range.start.clamp(0, length),
+      end: range.end.clamp(0, length),
+    );
+  }
+
+  /// Gives the text inserted by [edit] exactly the dataless styles in
+  /// [styles]; null leaves the styles the edge rules produced.
+  RichValue _styleInserted(
+    RichValue value,
+    TextEdit edit,
+    Set<String>? styles,
+  ) {
+    if (styles == null || edit.replacement.isEmpty) return value;
+    final types = _registry.types;
+    final from = edit.start;
+    final to = edit.start + edit.replacement.length;
+    var result = value;
+    for (final e in value.inRange(from, to).toList()) {
+      if (types.typeOf(e.type).kind == EntityKind.style &&
+          e.data.isEmpty &&
+          !styles.contains(e.type)) {
+        result = removeType(result, e.type, from, to, types);
+      }
+    }
+    for (final id in styles) {
+      result = applyEntity(result, Entity(id, from, to), types, force: false);
+    }
+    return result;
+  }
+
+  // ---- history ----
+
+  /// Whether [undo] would change anything.
+  bool get canUndo => _history.canUndo;
+
+  /// Whether [redo] would change anything.
+  bool get canRedo => _history.canRedo;
+
+  /// Restores the previous value, entities included.
+  void undo() => _restore(_history.undo(_snapshot()));
+
+  /// Reapplies the value undone last.
+  void redo() => _restore(_history.redo(_snapshot()));
+
+  HistoryEntry _snapshot() => HistoryEntry(_rich, selection);
+
+  void _restore(HistoryEntry? entry) {
+    if (entry == null) return;
+    _commit(entry.value, entry.selection, ChangeCause.history);
+  }
+
+  // ---- the single mutation path ----
+
+  @override
+  set value(TextEditingValue newValue) {
+    if (_applying) {
+      super.value = newValue;
+      return;
+    }
+    final old = super.value;
+    if (newValue.text == old.text) {
+      if (newValue.selection != old.selection) {
+        _pending = null;
+        _history.breakBurst();
+      }
+      super.value = newValue;
+      return;
+    }
+
+    final types = _registry.types;
+    final sel = newValue.selection;
+    var edit = TextEdit.diff(
+      old.text,
+      newValue.text,
+      caret: sel.isValid && sel.isCollapsed ? sel.baseOffset : null,
+    )!;
+    var selection = sel;
+    var composing = newValue.composing;
+    final isComposing = composing.isValid && !composing.isCollapsed;
+    if (!isComposing) {
+      // Token atomicity is deferred until an IME composition commits.
+      final expanded = expandEditForTokens(_rich, edit, types);
+      if (expanded != edit) {
+        edit = expanded;
+        selection = TextSelection.collapsed(
+          offset: edit.start + edit.replacement.length,
+        );
+        composing = TextRange.empty;
+      }
+    }
+    var next = reconcile(_rich, edit, types);
+    next = _styleInserted(next, edit, _pending);
+    _commit(
+      next,
+      selection,
+      ChangeCause.input,
+      composing: composing,
+      keepPending: true,
+    );
+  }
+
+  void _commit(
+    RichValue next,
+    TextSelection selection,
+    ChangeCause cause, {
+    TextRange composing = TextRange.empty,
+    bool keepPending = false,
+  }) {
+    final before = _rich;
+    final beforeSelection = super.value.selection;
+
+    var proposed = next;
+    for (final interceptor in _registry.interceptors) {
+      proposed = interceptor(before, proposed, cause) ?? proposed;
+    }
+    proposed = onBeforeChange?.call(before, proposed, cause) ?? proposed;
+
+    if (!identical(proposed, next)) {
+      if (identical(proposed, before) || proposed == before) {
+        // Vetoed: keep everything as it was.
+        proposed = before;
+        selection = beforeSelection;
+        composing = TextRange.empty;
+      } else {
+        proposed = normalize(proposed, _registry.types);
+        if (proposed.text != next.text) composing = TextRange.empty;
+      }
+    }
+
+    final length = proposed.text.length;
+    if (selection.isValid &&
+        (selection.start > length || selection.end > length)) {
+      selection = TextSelection(
+        baseOffset: selection.baseOffset.clamp(0, length),
+        extentOffset: selection.extentOffset.clamp(0, length),
+      );
+    }
+    if (composing.isValid && composing.end > length) {
+      composing = TextRange.empty;
+    }
+
+    final changed = proposed != before;
+    if (changed && cause != ChangeCause.history) {
+      _history.record(
+        HistoryEntry(before, beforeSelection),
+        typing: cause == ChangeCause.input,
+      );
+    }
+    if (!keepPending) _pending = null;
+    _rich = proposed;
+    if (changed) _spanCache = null;
+
+    final editing = TextEditingValue(
+      text: proposed.text,
+      selection: selection,
+      composing: composing,
+    );
+    final notifies = editing != super.value;
+    _applying = true;
+    try {
+      super.value = editing;
+    } finally {
+      _applying = false;
+    }
+    if (changed) {
+      if (!notifies) notifyListeners();
+      _changes.add(RichChange(before, proposed, cause));
+    }
+  }
+
+  // ---- rendering ----
+
+  /// Builds a styled span of the value for read-only display elsewhere.
+  ///
+  /// ```dart
+  /// Text.rich(controller.toSpan(context));
+  /// ```
+  InlineSpan toSpan(BuildContext context, {TextStyle? style}) => buildRichSpan(
+    value: _rich,
+    stylers: _registry,
+    theme: RichComposerTheme.of(context),
+    style: style,
+  );
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    final theme = RichComposerTheme.of(context);
+    final composing = withComposing && value.isComposingRangeValid
+        ? value.composing
+        : TextRange.empty;
+    final cache = _spanCache;
+    if (cache != null &&
+        cache.style == style &&
+        cache.theme == theme &&
+        cache.composing == composing) {
+      return cache.span;
+    }
+    final span = buildRichSpan(
+      value: _rich,
+      stylers: _registry,
+      theme: theme,
+      style: style,
+      composing: composing,
+    );
+    _spanCache = _SpanCache(span, style, theme, composing);
+    return span;
+  }
+
+  @override
+  void dispose() {
+    _history.dispose();
+    _changes.close();
+    super.dispose();
+  }
+}
+
+class _SpanCache {
+  _SpanCache(this.span, this.style, this.theme, this.composing);
+  final TextSpan span;
+  final TextStyle? style;
+  final RichComposerTheme theme;
+  final TextRange composing;
+}

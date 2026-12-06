@@ -1,0 +1,18 @@
+/// A rich text input for composing messages.
+///
+/// The value is plain text plus typed entity ranges. Every capability is a
+/// [ComposerFeature] registered on a [RichComposerController], which works
+/// with a stock `TextField`.
+library;
+
+export 'package:rich_composer_core/rich_composer_core.dart';
+
+export 'src/controller.dart';
+export 'src/feature.dart';
+export 'src/features/basic_styles.dart';
+export 'src/history.dart' show HistoryEntry;
+export 'src/registry.dart';
+export 'src/span_builder.dart';
+export 'src/theme.dart';
+export 'src/widgets/rich_composer.dart';
+export 'src/widgets/shortcuts.dart';

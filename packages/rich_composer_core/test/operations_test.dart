@@ -29,6 +29,12 @@ void main() {
       expect(coverageOf(t, 'bold', 3, 5, registry), Coverage.blocked);
       expect(coverageOf(t, 'bold', 0, 5, registry), Coverage.none);
     });
+    test('inline code blocks bold, but bold does not block code', () {
+      final t = RichValue('abcdef', [Entity('code', 2, 4), bold(4, 6)]);
+      expect(coverageOf(t, 'bold', 2, 4, registry), Coverage.blocked);
+      expect(coverageOf(t, 'bold', 2, 6, registry), Coverage.full);
+      expect(coverageOf(t, 'code', 4, 6, registry), Coverage.none);
+    });
     test('matches data when asked', () {
       final t = RichValue('abcd', [
         Entity('link', 0, 4, {'href': 'x:1'})
@@ -64,6 +70,14 @@ void main() {
       expect(removeType(v, 'quote', 4, 4 + 1, registry).entities,
           [Entity('quote', 0, 2), Entity('quote', 6, 8)]);
     });
+  });
+
+  test('applyEntity without force yields to excluding entities', () {
+    final v = RichValue('abcdef', [Entity('code', 2, 4)]);
+    expect(applyEntity(v, bold(0, 6), registry, force: false).entities,
+        [bold(0, 2), Entity('code', 2, 4), bold(4, 6)]);
+    expect(applyEntity(v, bold(2, 4), registry, force: false), same(v));
+    expect(applyEntity(v, bold(0, 6), registry).entities, [bold(0, 6)]);
   });
 
   test('insertFragment keeps the entities of both sides', () {

@@ -1,6 +1,49 @@
 import 'entity.dart';
 import 'registry.dart';
 
+/// The ids of the [StandardTypes], for use with formatting commands.
+///
+/// ```dart
+/// controller.toggle(TypeIds.bold);
+/// ```
+abstract final class TypeIds {
+  /// Bold text.
+  static const bold = 'bold';
+
+  /// Italic text.
+  static const italic = 'italic';
+
+  /// Underlined text.
+  static const underline = 'underline';
+
+  /// Struck-through text.
+  static const strike = 'strike';
+
+  /// Text hidden until revealed.
+  static const spoiler = 'spoiler';
+
+  /// Inline monospace.
+  static const code = 'code';
+
+  /// A link.
+  static const link = 'link';
+
+  /// A mention of a person.
+  static const mention = 'mention';
+
+  /// A command.
+  static const command = 'command';
+
+  /// A hashtag.
+  static const hashtag = 'hashtag';
+
+  /// A block quote.
+  static const quote = 'quote';
+
+  /// A code block.
+  static const codeBlock = 'codeBlock';
+}
+
 /// Ready-made definitions of the common entity types.
 ///
 /// The engine does not depend on these. They exist so that a client and a
