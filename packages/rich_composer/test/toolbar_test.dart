@@ -62,6 +62,30 @@ void main() {
       expect(find.byType(RichToolbar), findsNothing);
     }, variant: desktop);
 
+    testWidgets('stays hidden when there are no items to show', (tester) async {
+      final c = RichComposerController(
+        text: 'hello world',
+        features: [
+          MentionFeature<String>(
+            search: (q) => const ['Ann'],
+            toToken: (s) => TokenData(display: '@$s'),
+          ),
+        ],
+      );
+      addTearDown(c.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(child: RichComposer(controller: c, autofocus: true)),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(c.registry.toolbarItems, isEmpty);
+      await select(tester, c, 0, 5);
+      expect(find.byType(RichToolbar), findsNothing);
+    }, variant: desktop);
+
     testWidgets('sits above the selected text, inside the screen', (
       tester,
     ) async {

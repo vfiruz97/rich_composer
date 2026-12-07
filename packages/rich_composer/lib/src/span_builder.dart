@@ -121,17 +121,20 @@ class EntityDecoration {
     this.radius = 4,
     this.padding = const EdgeInsets.symmetric(horizontal: 2),
   }) : fullWidth = false,
+       hugContent = false,
        barColor = null,
        barWidth = 0;
 
-  /// A panel across the full width of the field, from the first line of the
-  /// entity to its last, with an optional bar on the leading edge.
+  /// A panel from the first line of the entity to its last, with an optional
+  /// bar on the leading edge. It spans the width of the field, or with
+  /// [hugContent] ends where the longest line of the entity does.
   const EntityDecoration.block({
     this.color,
     this.barColor,
     this.barWidth = 3,
     this.radius = 6,
     this.padding = const EdgeInsets.symmetric(horizontal: 8),
+    this.hugContent = false,
   }) : fullWidth = true;
 
   /// The fill colour, or null for none.
@@ -143,8 +146,13 @@ class EntityDecoration {
   /// How far the shape extends beyond the text.
   final EdgeInsets padding;
 
-  /// Whether the shape spans the width of the field.
+  /// Whether the shape is a panel over whole lines rather than a background
+  /// behind the text.
   final bool fullWidth;
+
+  /// Whether a panel is only as wide as the longest line of the entity. The
+  /// leading edge stays at the edge of the field.
+  final bool hugContent;
 
   /// Colour of the bar on the leading edge of a block.
   final Color? barColor;

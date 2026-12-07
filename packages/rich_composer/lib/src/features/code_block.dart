@@ -9,10 +9,11 @@ import 'basic_styles.dart' show InputRuleIds;
 
 /// Code blocks: whole lines of monospace text with an optional language.
 ///
-/// Typing three backticks, an optional language and a space on an empty
-/// line starts one (`` ```dart `` then space). Inside a code block the text
-/// is plain: styles, mentions and Markdown rules are off. A line break
-/// continues the block; a line break on its empty last line ends it.
+/// Typing three backticks, an optional language and a space or a line break
+/// on an empty line starts one (`` ```dart `` then space). Inside a code
+/// block the text is plain: styles, mentions and Markdown rules are off. A
+/// line break continues the block; a line break on its empty last line, or
+/// three backticks typed on a new last line, end it.
 ///
 /// The feature is not part of [ComposerFeature.defaults]:
 ///
@@ -26,10 +27,8 @@ class CodeBlockFeature extends ComposerFeature {
   /// Creates the feature.
   const CodeBlockFeature({this.markdown = true});
 
-  /// Whether typing a fence on an empty line starts a code block.
+  /// Whether typing a fence starts and ends a code block.
   final bool markdown;
-
-  static final RegExp _fence = RegExp(r'```([\w+#.-]*) ');
 
   @override
   String get id => TypeIds.codeBlock;
@@ -57,18 +56,91 @@ class CodeBlockFeature extends ComposerFeature {
       ),
     );
     if (markdown) {
-      registry.inputRule(
-        LineStartRule(
-          id: InputRuleIds.codeFence,
-          pattern: _fence,
-          typeId: TypeIds.codeBlock,
-          emptyLineOnly: true,
-          data: (match) => {
-            if (match.group(1)!.isNotEmpty) EntityKeys.language: match.group(1),
-          },
-        ),
+      registry.inputRule(_FenceRule());
+    }
+  }
+}
+
+/// The three ways a typed fence acts: with a space or a line break after it
+/// on an empty line it starts a code block, and alone on the last line of a
+/// code block it ends that block.
+class _FenceRule extends InputRule {
+  static const String _marker = '```';
+
+  static final RegExp _line = RegExp(r'```([\w+#.-]*)$');
+
+  final LineStartRule _open = LineStartRule(
+    id: InputRuleIds.codeFence,
+    pattern: RegExp(r'```([\w+#.-]*) '),
+    typeId: TypeIds.codeBlock,
+    emptyLineOnly: true,
+    data: (match) => {
+      if (match.group(1)!.isNotEmpty) EntityKeys.language: match.group(1),
+    },
+  );
+
+  @override
+  String get id => InputRuleIds.codeFence;
+
+  @override
+  InputRuleResult? apply(RichValue value, int caret, EntityRegistry registry) {
+    return _close(value, caret, registry) ??
+        _open.apply(value, caret, registry) ??
+        _openOnBreak(value, caret, registry);
+  }
+
+  /// A line break right after a fence is read as the space that starts a
+  /// block, so both ways of opening follow the same conditions.
+  InputRuleResult? _openOnBreak(
+    RichValue value,
+    int caret,
+    EntityRegistry registry,
+  ) {
+    final text = value.text;
+    if (caret == 0 || text.codeUnitAt(caret - 1) != 0x0A) return null;
+    final lineStart = text.lastIndexOf('\n', caret - 2) + 1;
+    if (_line.matchAsPrefix(text.substring(lineStart, caret - 1)) == null) {
+      return null;
+    }
+    final spaced = reconcile(value, TextEdit(caret - 1, caret, ' '), registry);
+    return _open.apply(spaced, caret, registry);
+  }
+
+  InputRuleResult? _close(RichValue value, int caret, EntityRegistry registry) {
+    final text = value.text;
+    final lineStart = caret - _marker.length;
+    if (lineStart < 0 ||
+        !text.startsWith(_marker, lineStart) ||
+        (lineStart > 0 && text.codeUnitAt(lineStart - 1) != 0x0A)) {
+      return null;
+    }
+    for (final e in value.entities) {
+      // Only on the last line of the block, with nothing after the fence.
+      if (e.type != TypeIds.codeBlock ||
+          e.end != caret ||
+          e.start > lineStart) {
+        continue;
+      }
+      var next = reconcile(value, TextEdit.delete(lineStart, caret), registry);
+      if (e.start < lineStart) {
+        // The emptied line stays, outside the block, for the caret.
+        next = RichValue(next.text, [
+          for (final other in next.entities)
+            if (other.type == TypeIds.codeBlock &&
+                other.start == e.start &&
+                other.end >= lineStart)
+              other.moved(other.start, lineStart - 1)
+            else
+              other,
+        ]);
+      }
+      return InputRuleResult(
+        next,
+        lineStart,
+        endedTypes: const {TypeIds.codeBlock},
       );
     }
+    return null;
   }
 }
 
