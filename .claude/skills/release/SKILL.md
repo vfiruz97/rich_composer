@@ -40,7 +40,7 @@ only one changed.
 
 ```sh
 tool/check.sh
-(cd packages/rich_composer_core && flutter pub publish --dry-run)
+(cd packages/rich_composer_core && dart pub publish --dry-run)
 (cd packages/rich_composer && flutter pub publish --dry-run)
 ```
 
@@ -65,7 +65,7 @@ Commit as `Release X.Y.Z` on `develop` and stop. Tell the maintainer:
 ```sh
 git checkout main && git merge --no-ff develop
 git tag vX.Y.Z && git push origin main --tags
-(cd packages/rich_composer_core && flutter pub publish)   # first
+(cd packages/rich_composer_core && dart pub publish)   # first
 (cd packages/rich_composer && flutter pub publish)     # second: depends on the core
 git checkout develop && git merge main && git push origin develop
 ```
