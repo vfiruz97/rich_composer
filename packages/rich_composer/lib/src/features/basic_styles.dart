@@ -212,7 +212,8 @@ abstract final class InputRuleIds {
   /// `> ` at the start of a line makes a quote.
   static const quoteMarker = 'quote.marker';
 
-  /// Three backticks, an optional language and a space on an empty line
-  /// start a code block.
+  /// Three backticks, an optional language and a space or a line break on
+  /// an empty line start a code block; three backticks on a new last line
+  /// end it.
   static const codeFence = 'codeBlock.fence';
 }

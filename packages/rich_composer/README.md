@@ -154,8 +154,9 @@ Pass `shortcuts: false` to a feature to drop its bindings, or give
 ### Markdown as you type
 
 `**bold**`, `__bold__`, `*italic*`, `_italic_`, `~~strike~~`, `` `mono` ``,
-`||spoiler||`, `> ` for a quote and `` ```dart `` plus a space for a code
-block. One undo brings back the characters as typed.
+`||spoiler||`, `> ` for a quote and `` ```dart `` plus a space or a line
+break for a code block. Three backticks on a new last line of a code block
+end it. One undo brings back the characters as typed.
 
 ```dart
 RichComposerController(markdownShortcuts: false); // all off

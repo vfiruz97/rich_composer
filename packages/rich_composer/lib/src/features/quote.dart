@@ -10,7 +10,8 @@ import 'basic_styles.dart' show InputRuleIds;
 /// Block quotes. Shortcut: Mod+Shift+B. Typing `> ` at the start of a line
 /// starts one.
 ///
-/// A quote covers whole lines. A line break inside it continues the quote;
+/// A quote covers whole lines, and its panel is as wide as its longest line.
+/// A line break inside it continues the quote;
 /// a line break on its empty last line ends it. Links are not available
 /// inside a quote.
 ///
@@ -44,6 +45,7 @@ class QuoteFeature extends ComposerFeature {
         decoration: (entity, theme) => EntityDecoration.block(
           color: theme.quoteColor.withValues(alpha: 0.08),
           barColor: theme.quoteColor,
+          hugContent: true,
         ),
       ),
     );

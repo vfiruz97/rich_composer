@@ -74,6 +74,13 @@ the reason in a sentence or two.
   This is how the caret leaves.
 - **Backspace at the start of a block joins the previous line into it.** It
   does not unwrap the block; the toggle does.
+- **A code fence opens with a space or a line break, on an empty line
+  only,** and closes with three backticks alone on a new last line of the
+  block. The closing fence leaves an empty line after the block for the
+  caret. A fence above more lines of the block, or with text behind it,
+  stays as typed. A fence that is the whole block removes the block.
+- **A quote panel is as wide as the quote's longest line; a code block
+  panel spans the field.** The bar side stays at the edge of the field.
 - **Links are excluded inside a quote**, and so detected web addresses are
   not drawn there either.
 
@@ -107,6 +114,7 @@ the reason in a sentence or two.
   nested submenu.
 - **The toolbar appears one frame after the selection changes,** because it
   reads its position from the laid-out text.
+- **The toolbar does not appear when there are no items to show.**
 - **Decorations are painted over the text** in translucent colours, so they
   show with filled input decorations.
 - **`RichComposer`'s default decoration has 12 px of content padding,** so

@@ -183,8 +183,12 @@ class _RichToolbarHostState extends State<RichToolbarHost>
         range = null;
       }
     }
+    // A toolbar with no buttons would be an empty shape above the text.
+    final hasItems =
+        (widget.items ?? _controller.registry.toolbarItems).isNotEmpty;
     if (range == null &&
         widget.showOnSelection &&
+        hasItems &&
         widget.focusNode.hasFocus &&
         selection.isValid &&
         !selection.isCollapsed) {

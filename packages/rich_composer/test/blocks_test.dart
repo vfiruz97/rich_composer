@@ -126,6 +126,80 @@ void main() {
       expect(c.entities.single.end, 8);
     });
 
+    test('a fence and a line break start a code block', () {
+      final c = make();
+      c.type('```\n');
+      expect(c.richValue, RichValue(''));
+      expect(c.stateOf(TypeIds.codeBlock), StyleState.on);
+      c.type('x');
+      expect(c.richValue, RichValue('x', [Entity(TypeIds.codeBlock, 0, 1)]));
+      c.undo();
+      c.undo();
+      expect(c.richValue, RichValue('```\n'));
+
+      final d = make();
+      d.type('a\n```dart\nx');
+      expect(
+        d.richValue,
+        RichValue('a\nx', [
+          Entity(TypeIds.codeBlock, 2, 3, {'language': 'dart'}),
+        ]),
+      );
+    });
+
+    test('a line break after a fence with text behind it stays literal', () {
+      final c = make(text: '```tail')..caret(3);
+      c.type('\n');
+      expect(c.richValue, RichValue('```\ntail'));
+    });
+
+    test('a closing fence ends the code block', () {
+      final c = make();
+      c.type('```\nx\n```');
+      expect(c.richValue, RichValue('x\n', [Entity(TypeIds.codeBlock, 0, 1)]));
+      expect(c.selection, const TextSelection.collapsed(offset: 2));
+      expect(c.stateOf(TypeIds.codeBlock), StyleState.off);
+      c.type('out');
+      expect(
+        c.richValue,
+        RichValue('x\nout', [Entity(TypeIds.codeBlock, 0, 1)]),
+      );
+    });
+
+    test('one undo brings the closing fence back', () {
+      final c = make(value: RichValue('x', [Entity(TypeIds.codeBlock, 0, 1)]))
+        ..caret(1);
+      c.type('\n```');
+      expect(c.richValue, RichValue('x\n', [Entity(TypeIds.codeBlock, 0, 1)]));
+      c.undo();
+      expect(c.text, 'x\n```');
+      expect(c.entities, [Entity(TypeIds.codeBlock, 0, 5)]);
+    });
+
+    test('a closing fence above more lines of the block stays literal', () {
+      final c = make(
+        value: RichValue('x\n\ny', [Entity(TypeIds.codeBlock, 0, 4)]),
+      )..caret(2);
+      c.type('```');
+      expect(
+        c.richValue,
+        RichValue('x\n```\ny', [Entity(TypeIds.codeBlock, 0, 7)]),
+      );
+    });
+
+    test('a fence that is the whole code block removes the block', () {
+      final c = make();
+      c.type('```\n```');
+      expect(c.richValue, RichValue(''));
+      expect(c.stateOf(TypeIds.codeBlock), StyleState.off);
+    });
+
+    test('the fence rules are switched off together', () {
+      final c = make()..disabledInputRules = {InputRuleIds.codeFence};
+      c.type('```\nx\n```');
+      expect(c.richValue, RichValue('```\nx\n```'));
+    });
+
     test('a fence inside a quote stays literal', () {
       final c = make();
       c.type('> a\n``` ');
@@ -272,7 +346,7 @@ void main() {
       );
     });
 
-    testWidgets('a quote gets a panel across the field and a bar', (
+    testWidgets('a quote gets a panel as wide as its text and a bar', (
       tester,
     ) async {
       final theme = ThemeData.light();
@@ -299,9 +373,18 @@ void main() {
           return true;
         }),
       );
-      // Across the field and a little beyond, on the second line only.
+      // From the field's edge to the end of the text, on the second line
+      // only.
+      final state = tester.state<EditableTextState>(find.byType(EditableText));
+      final textRight = state.renderEditable
+          .getBoxesForSelection(
+            const TextSelection(baseOffset: 2, extentOffset: 8),
+          )
+          .last
+          .right;
+      expect(textRight, lessThan(field.width / 2));
       expect(panel!.left, field.left - 8);
-      expect(panel!.right, field.right + 8);
+      expect(panel!.right, field.left + textRight + 8);
       expect(panel!.top, greaterThanOrEqualTo(field.top + lineHeight));
       expect(panel!.bottom, lessThanOrEqualTo(field.top + 2 * lineHeight + 2));
       expect(panel!.tlRadiusX, 6);
@@ -309,6 +392,48 @@ void main() {
         bar,
         Rect.fromLTRB(panel!.left, panel!.top, panel!.left + 3, panel!.bottom),
       );
+    });
+
+    testWidgets('a quote panel is as wide as its longest line', (tester) async {
+      await pump(tester, RichValue('ab\nlonger\nc', [quote(0, 11)]));
+      final field = fieldRect(tester);
+      final state = tester.state<EditableTextState>(find.byType(EditableText));
+      final longest = state.renderEditable
+          .getBoxesForSelection(
+            const TextSelection(baseOffset: 3, extentOffset: 9),
+          )
+          .last
+          .right;
+      RRect? panel;
+      expect(
+        layer(tester),
+        paints..everything((method, arguments) {
+          if (method == #drawRRect) panel = arguments[0] as RRect;
+          return true;
+        }),
+      );
+      expect(panel!.right, field.left + longest + 8);
+      final lines = state.renderEditable.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: 11),
+      );
+      expect(panel!.top, field.top + lines.first.top);
+      expect(panel!.bottom, field.top + lines.last.bottom);
+      expect(panel!.height, greaterThan(2.5 * lines.first.toRect().height));
+    });
+
+    testWidgets('a code block gets a panel across the field', (tester) async {
+      await pump(tester, RichValue('x', [Entity(TypeIds.codeBlock, 0, 1)]));
+      final field = fieldRect(tester);
+      RRect? panel;
+      expect(
+        layer(tester),
+        paints..everything((method, arguments) {
+          if (method == #drawRRect) panel = arguments[0] as RRect;
+          return true;
+        }),
+      );
+      expect(panel!.left, field.left - 8);
+      expect(panel!.right, field.right + 8);
     });
 
     testWidgets('tokens get a pill when the theme has a colour for it', (

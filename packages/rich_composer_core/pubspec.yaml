@@ -2,7 +2,7 @@ name: rich_composer_core
 description: >-
   Pure-Dart data model for rich message text: plain text plus typed entity
   ranges, edit reconciliation and codecs. No Flutter dependency.
-version: 0.1.0
+version: 0.1.1
 repository: https://github.com/vfiruz97/rich_composer/tree/main/packages/rich_composer_core
 
 environment:

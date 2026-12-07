@@ -192,16 +192,30 @@ class _DecorationPainter extends CustomPainter {
   ) {
     var top = boxes.first.top;
     var bottom = boxes.first.bottom;
+    var textLeft = boxes.first.left;
+    var textRight = boxes.first.right;
     for (final b in boxes) {
       if (b.top < top) top = b.top;
       if (b.bottom > bottom) bottom = b.bottom;
+      if (b.left < textLeft) textLeft = b.left;
+      if (b.right > textRight) textRight = b.right;
     }
     // The panel extends into the field's content padding. Where there is
     // none it stays inside the layer instead of being cut off.
+    var left = field.left;
+    var right = field.right;
+    if (decoration.hugContent) {
+      // The leading edge, where the bar is, stays at the edge of the field.
+      if (direction == TextDirection.rtl) {
+        left = field.left + textLeft;
+      } else {
+        right = (field.left + textRight).clamp(field.left, field.right);
+      }
+    }
     final rect = Rect.fromLTRB(
-      (field.left - decoration.padding.left).clamp(0, bounds.width),
+      (left - decoration.padding.left).clamp(0, bounds.width),
       field.top + top,
-      (field.right + decoration.padding.right).clamp(0, bounds.width),
+      (right + decoration.padding.right).clamp(0, bounds.width),
       field.top + bottom,
     );
     final shape = RRect.fromRectAndRadius(

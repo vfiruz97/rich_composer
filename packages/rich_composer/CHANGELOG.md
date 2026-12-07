@@ -1,3 +1,13 @@
+## 0.1.1
+
+- A fence followed by a line break starts a code block, and three backticks
+  on a new last line of a code block end it.
+- The quote panel is as wide as the longest line of the quote instead of the
+  whole field. `EntityDecoration.block` has a `hugContent` option for this;
+  code blocks still span the field.
+- Fixed: the selection toolbar appeared as an empty shape when no feature
+  registered a toolbar item.
+
 ## 0.1.0
 
 Initial release.
