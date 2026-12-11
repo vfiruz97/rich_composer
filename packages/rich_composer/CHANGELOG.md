@@ -1,3 +1,5 @@
+## Unreleased
+
 ## 0.2.0
 
 - `RichComposer` works in an app that builds its screens with Flutter's own

@@ -1,3 +1,5 @@
+## Unreleased
+
 ## 0.2.0
 
 - `MarkdownCodec.tokenLinks` writes chosen token types as links with an
