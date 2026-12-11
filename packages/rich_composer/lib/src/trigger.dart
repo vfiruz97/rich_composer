@@ -83,6 +83,42 @@ class SubmitNow extends TriggerResult {
   final RichValue value;
 }
 
+/// Keep the trigger text and show [items] in place of the current
+/// suggestions: a second level, such as the variants of an emoji or the
+/// members of a group. Picking one of them calls the trigger's `onPick`
+/// again.
+///
+/// ```dart
+/// onPick: (emoji, query) => emoji.variants.isEmpty
+///     ? InsertText(emoji.text)
+///     : ShowSuggestions(emoji.variants),
+/// ```
+class ShowSuggestions extends TriggerResult {
+  /// Shows [items], which must be of the trigger's item type.
+  const ShowSuggestions(this.items);
+
+  /// The items of the next level.
+  final List<Object?> items;
+}
+
+/// Close the popup and insert nothing: the app takes over from here, for
+/// example by opening its own picker.
+///
+/// ```dart
+/// onPick: (category, query) {
+///   openEmojiPanel(category);
+///   return const CloseSuggestions();
+/// },
+/// ```
+class CloseSuggestions extends TriggerResult {
+  /// Closes the popup. With [removeText] the trigger character and the
+  /// query are deleted; otherwise they stay as typed.
+  const CloseSuggestions({this.removeText = true});
+
+  /// Whether the trigger character and the query are deleted.
+  final bool removeText;
+}
+
 /// A rule that watches the text before the caret, exposes a query while it
 /// matches, and turns a picked suggestion into text or a token.
 ///

@@ -498,5 +498,170 @@ void main() {
           ..rect(),
       );
     });
+
+    testWidgets('monospace has room of its own beside the text', (
+      tester,
+    ) async {
+      await pump(tester, RichValue('ab-code-cd', [Entity(TypeIds.code, 3, 7)]));
+      final field = fieldRect(tester);
+      final state = tester.state<EditableTextState>(find.byType(EditableText));
+      List<TextBox> boxes(int from, int to) =>
+          state.renderEditable.getBoxesForSelection(
+            TextSelection(baseOffset: from, extentOffset: to),
+          );
+      // The characters at the two edges are widened; no character is added.
+      expect(state.renderEditable.text!.toPlainText(), 'ab-code-cd');
+      final painted = spans(tester);
+      expect(painted.map((s) => s.text), ['ab', '-', 'cod', 'e', '-cd']);
+      // On top of whatever letter spacing the field's own style has.
+      final base = state.renderEditable.text!.style?.letterSpacing ?? 0;
+      expect(painted[1].style?.letterSpacing, base + 3);
+      expect(painted[3].style?.letterSpacing, base + 3);
+      expect(painted[2].style?.letterSpacing ?? base, base);
+
+      final before = boxes(2, 3).single;
+      final code = boxes(3, 7);
+      final after = boxes(7, 8).single;
+      final glyph = boxes(0, 1).single.toRect().width;
+      expect(before.toRect().width, glyph + 3);
+      expect(code.last.right - code.first.left, 4 * glyph + 3);
+
+      RRect? shape;
+      expect(
+        layer(tester),
+        paints..everything((method, arguments) {
+          if (method == #drawRRect) shape = arguments[0] as RRect;
+          return true;
+        }),
+      );
+      // The shape starts where the character before ends and ends where
+      // the character after starts, with 3 px clear of its own text.
+      expect(shape!.left, field.left + code.first.left - 3);
+      expect(shape!.left, field.left + before.left + glyph);
+      expect(shape!.right, field.left + after.left);
+      expect(shape!.right, field.left + code.first.left + 4 * glyph + 3);
+    });
+
+    testWidgets('a new empty line of a code block is inside its panel', (
+      tester,
+    ) async {
+      final c = await pump(
+        tester,
+        RichValue('code', [Entity(TypeIds.codeBlock, 0, 4)]),
+      );
+      RRect panel() {
+        RRect? found;
+        expect(
+          layer(tester),
+          paints..everything((method, arguments) {
+            if (method == #drawRRect) found = arguments[0] as RRect;
+            return true;
+          }),
+        );
+        return found!;
+      }
+
+      final oneLine = panel().height;
+      c.value = const TextEditingValue(
+        text: 'code\n',
+        selection: TextSelection.collapsed(offset: 5),
+      );
+      await tester.pump();
+      expect(c.entities, [Entity(TypeIds.codeBlock, 0, 5)]);
+      final field = fieldRect(tester);
+      final state = tester.state<EditableTextState>(find.byType(EditableText));
+      final caret = state.renderEditable.getLocalRectForCaret(
+        const TextPosition(offset: 5),
+      );
+      // One more line, down past the caret and still inside the field. An
+      // empty line takes its height from the field's own font, so it need
+      // not be exactly as tall as a line of code.
+      expect(
+        panel().height,
+        oneLine + state.renderEditable.preferredLineHeight,
+      );
+      expect(panel().bottom, greaterThan(field.top + caret.center.dy));
+      expect(panel().bottom, lessThanOrEqualTo(field.bottom + 0.5));
+    });
+
+    testWidgets('a block toggled on an empty line shows its panel at once', (
+      tester,
+    ) async {
+      final c = await pump(tester, RichValue('a\n'));
+      c.selection = const TextSelection.collapsed(offset: 2);
+      await tester.pump();
+      expect(layer(tester), isNot(paints..rrect()));
+
+      c.toggle(TypeIds.codeBlock);
+      await tester.pump();
+      expect(c.entities, isEmpty);
+      final field = fieldRect(tester);
+      final state = tester.state<EditableTextState>(find.byType(EditableText));
+      final caret = state.renderEditable.getLocalRectForCaret(
+        const TextPosition(offset: 2),
+      );
+      RRect? panel;
+      expect(
+        layer(tester),
+        paints..everything((method, arguments) {
+          if (method == #drawRRect) panel = arguments[0] as RRect;
+          return true;
+        }),
+      );
+      expect(panel, isNotNull);
+      expect(panel!.left, field.left - 8);
+      expect(panel!.right, field.right + 8);
+      // On the caret's line, the second one, and one line tall.
+      expect(panel!.top, lessThanOrEqualTo(field.top + caret.top));
+      expect(panel!.bottom, greaterThanOrEqualTo(field.top + caret.bottom));
+      expect(panel!.top, greaterThan(field.top + field.height / 2 - 2));
+      expect(panel!.height, state.renderEditable.preferredLineHeight);
+
+      // Moving away drops the waiting block and its panel.
+      c.selection = const TextSelection.collapsed(offset: 0);
+      await tester.pump();
+      expect(layer(tester), isNot(paints..rrect()));
+    });
+
+    testWidgets('a quote waiting on an empty line shows its bar', (
+      tester,
+    ) async {
+      final c = await pump(tester, RichValue(''));
+      c.selection = const TextSelection.collapsed(offset: 0);
+      c.toggle(TypeIds.quote);
+      await tester.pump();
+      expect(
+        layer(tester),
+        paints
+          ..rrect()
+          ..rect(),
+      );
+    });
+
+    testWidgets('a typed fence and a line break show the code panel', (
+      tester,
+    ) async {
+      final c = await pump(tester, RichValue(''));
+      await tester.showKeyboard(find.byType(TextField));
+      for (final text in ['`', '``', '```', '```\n']) {
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          ),
+        );
+      }
+      await tester.pump();
+      expect(c.text, isEmpty);
+      final field = fieldRect(tester);
+      expect(
+        layer(tester),
+        paints..something((method, arguments) {
+          if (method != #drawRRect) return false;
+          final shape = arguments[0] as RRect;
+          return shape.left == field.left - 8 && shape.right == field.right + 8;
+        }),
+      );
+    });
   });
 }

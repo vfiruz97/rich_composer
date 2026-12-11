@@ -29,11 +29,17 @@ void main() {
       expect(coverageOf(t, 'bold', 3, 5, registry), Coverage.blocked);
       expect(coverageOf(t, 'bold', 0, 5, registry), Coverage.none);
     });
-    test('inline code blocks bold, but bold does not block code', () {
+    test('a link and inline code block each other', () {
+      final link = Entity('link', 2, 4, {'href': 'x:1'});
+      final t = RichValue('abcdef', [link, Entity('code', 4, 6)]);
+      expect(coverageOf(t, 'code', 2, 4, registry), Coverage.blocked);
+      expect(coverageOf(t, 'code', 2, 6, registry), Coverage.full);
+      expect(coverageOf(t, 'link', 4, 6, registry), Coverage.blocked);
+    });
+    test('inline code does not block bold', () {
       final t = RichValue('abcdef', [Entity('code', 2, 4), bold(4, 6)]);
-      expect(coverageOf(t, 'bold', 2, 4, registry), Coverage.blocked);
-      expect(coverageOf(t, 'bold', 2, 6, registry), Coverage.full);
-      expect(coverageOf(t, 'code', 4, 6, registry), Coverage.none);
+      expect(coverageOf(t, 'bold', 2, 4, registry), Coverage.none);
+      expect(coverageOf(t, 'bold', 2, 6, registry), Coverage.partial);
     });
     test('matches data when asked', () {
       final t = RichValue('abcd', [
@@ -73,11 +79,17 @@ void main() {
   });
 
   test('applyEntity without force yields to excluding entities', () {
-    final v = RichValue('abcdef', [Entity('code', 2, 4)]);
-    expect(applyEntity(v, bold(0, 6), registry, force: false).entities,
-        [bold(0, 2), Entity('code', 2, 4), bold(4, 6)]);
-    expect(applyEntity(v, bold(2, 4), registry, force: false), same(v));
-    expect(applyEntity(v, bold(0, 6), registry).entities, [bold(0, 6)]);
+    Entity code(int s, int e) => Entity('code', s, e);
+    final link = Entity('link', 2, 4, {'href': 'x:1'});
+    final v = RichValue('abcdef', [link]);
+    expect(applyEntity(v, code(0, 6), registry, force: false).entities,
+        [code(0, 2), link, code(4, 6)]);
+    expect(applyEntity(v, code(2, 4), registry, force: false), same(v));
+    expect(applyEntity(v, code(0, 6), registry).entities, [code(0, 6)]);
+    // Bold and code do not exclude each other, so there is nothing to yield.
+    final w = RichValue('abcdef', [code(2, 4)]);
+    expect(applyEntity(w, bold(0, 6), registry, force: false).entities,
+        [bold(0, 6), code(2, 4)]);
   });
 
   test('insertFragment keeps the entities of both sides', () {

@@ -32,7 +32,8 @@ const EntityType.style('acme.highlight', excludes: {TypeIds.code});
   are namespaced; a new built-in id goes in `TypeIds` and its definition in
   `StandardTypes` (both in the core), so servers share it.
 - Choose the rules deliberately: `edges` (does typing at a boundary extend
-  it?), `excludes`, `mergeAdjacent`, `singleLine`, `tokenDeleteMode`.
+  it?), `excludes`, `mergeAdjacent`, `singleLine`, `literal`,
+  `tokenDeleteMode`.
 - If the behaviour you need cannot be expressed with the existing rules,
   add a rule to `EntityType` and teach `reconcile` to honour it for every
   type. Do not special-case your id. That is an engine change: table test
@@ -71,7 +72,9 @@ Checklist:
 - [ ] Drawing goes through `SpanStyler`; colours come from
       `RichComposerTheme`, never a literal. A background is an
       `EntityDecoration` returned from the styler, not a text
-      `backgroundColor`.
+      `backgroundColor`. Set `reserveSpace` when the shape would touch
+      the neighbouring text. The same styler draws the type in
+      `RichMessage`; test it there too.
 - [ ] A new colour or metric is a field on `RichComposerTheme` with a
       default from `ColorScheme`, and is added to `copyWith`, `lerp`, `==`
       and `hashCode`.
@@ -103,15 +106,24 @@ A new type is carried by JSON and HTML with no work (HTML uses a
 ## 5. Tests
 
 - [ ] Controller-level tests in `packages/rich_composer/test/`: toggle on a
-      range and with a caret, exclusion against monospace and tokens, undo,
-      the typing rule and its negative cases, a JSON round trip.
+      range and with a caret, exclusion against links or tokens,
+      combination with monospace, undo, the typing rule and its negative
+      cases (including inside monospace, where it must not fire), a JSON
+      round trip.
 - [ ] A widget test for each key binding and for anything drawn. Assert on
       the painted span or the recorded paint calls, not only on the stored
       value.
 - [ ] For a token: insertion, whole deletion, caret snapping, the trigger
       opening and closing, a pick.
 - [ ] For a block: the caret's line, a multi-line selection, an empty line,
-      a line break inside and on the empty last line.
+      a line break inside and on the empty last line. The shared block
+      behaviour must hold for it too: its panel shows while it waits on an
+      empty line (`pendingBlocks`) and over an empty last line, the arrow
+      keys leave it at the edge of the text (`exitForward`,
+      `exitBackward`), and deleting the last of its text or pressing
+      Backspace in an empty field drops it (`dropPending`).
+- [ ] For a trigger: a pick that returns `ShowSuggestions` or
+      `CloseSuggestions`, if the feature exposes `onPick`.
 
 ## 6. Document and demonstrate
 

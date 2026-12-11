@@ -9,8 +9,10 @@ import '../controller.dart';
 import '../feature.dart';
 import '../suggestions.dart';
 import '../toolbar_item.dart';
+import '../trigger.dart';
 import 'context_menu.dart';
 import 'decorations.dart';
+import 'exit_keys.dart';
 import 'shortcuts.dart';
 import 'suggestions_host.dart';
 import 'toolbar_host.dart';
@@ -75,6 +77,11 @@ class RichComposer extends StatefulWidget {
     this.inputFormatters,
     this.contentInsertionConfiguration,
     this.submitDetected = false,
+    this.exitKeys = true,
+    this.cursorWidth = 1.5,
+    this.cursorHeight,
+    this.cursorRadius,
+    this.cursorColor,
   });
 
   /// Holds the value. Create one to read the text, format it or set features.
@@ -183,6 +190,22 @@ class RichComposer extends StatefulWidget {
   /// part of the value given to [onSubmit].
   final bool submitDetected;
 
+  /// Whether the arrow keys leave a block or a style at the edge of the
+  /// text. See [RichComposerShortcuts.exitKeys].
+  final bool exitKeys;
+
+  /// Thickness of the caret.
+  final double cursorWidth;
+
+  /// Height of the caret. Defaults to the height of the line.
+  final double? cursorHeight;
+
+  /// Corner radius of the caret.
+  final Radius? cursorRadius;
+
+  /// Colour of the caret. Defaults to the app's text selection theme.
+  final Color? cursorColor;
+
   /// Receives images and other files inserted from the keyboard or the
   /// clipboard. The composer does not handle them itself.
   final ContentInsertionConfiguration? contentInsertionConfiguration;
@@ -286,7 +309,8 @@ class RichComposerState extends State<RichComposer> {
       };
 
   /// Enter picks the highlighted suggestion while the popup is open and
-  /// submits otherwise. Arrow keys, Tab and Escape drive the popup.
+  /// submits otherwise. Arrow keys, Tab and Escape drive the popup; with no
+  /// popup the arrow keys leave a block or a style at the edge of the text.
   Map<ComposerShortcut, ComposerCommand> get _keyBindings {
     bool notComposing(RichComposerController c) =>
         !c.value.composing.isValid || c.value.composing.isCollapsed;
@@ -307,12 +331,23 @@ class RichComposerState extends State<RichComposer> {
 
     ComposerCommand popup(
       String id,
-      void Function(SuggestionsController) run,
-    ) => ComposerCommand(
-      id: id,
-      isEnabled: (_) => _popupOpen,
-      run: (_) => run(_suggestions!),
-    );
+      void Function(SuggestionsController) run, {
+      bool Function()? when,
+      ComposerCommand? otherwise,
+    }) {
+      bool active() => _popupOpen && (when?.call() ?? true);
+      final fallback = widget.exitKeys ? otherwise : null;
+      return ComposerCommand(
+        id: id,
+        isEnabled: (c) => active() || (fallback?.isEnabled?.call(c) ?? false),
+        run: (c) => active() ? run(_suggestions!) : fallback?.run(c),
+      );
+    }
+
+    // In a strip the items sit side by side, so the horizontal arrows move
+    // the highlight as well.
+    bool strip() =>
+        _suggestions?.trigger?.spec.layout == SuggestionLayout.strip;
 
     const plain = [
       ComposerShortcut(LogicalKeyboardKey.enter),
@@ -327,10 +362,24 @@ class RichComposerState extends State<RichComposer> {
       const ComposerShortcut(LogicalKeyboardKey.arrowDown): popup(
         'suggestions.next',
         (s) => s.moveHighlight(1),
+        otherwise: exitCommand(forward: true, vertical: true),
       ),
       const ComposerShortcut(LogicalKeyboardKey.arrowUp): popup(
         'suggestions.previous',
         (s) => s.moveHighlight(-1),
+        otherwise: exitCommand(forward: false, vertical: true),
+      ),
+      const ComposerShortcut(LogicalKeyboardKey.arrowRight): popup(
+        'suggestions.right',
+        (s) => s.moveHighlight(1),
+        when: strip,
+        otherwise: exitCommand(forward: true, vertical: false),
+      ),
+      const ComposerShortcut(LogicalKeyboardKey.arrowLeft): popup(
+        'suggestions.left',
+        (s) => s.moveHighlight(-1),
+        when: strip,
+        otherwise: exitCommand(forward: false, vertical: false),
       ),
       const ComposerShortcut(LogicalKeyboardKey.tab): popup(
         'suggestions.pick',
@@ -362,6 +411,10 @@ class RichComposerState extends State<RichComposer> {
       minLines: widget.minLines,
       maxLines: widget.maxLines,
       style: widget.style,
+      cursorWidth: widget.cursorWidth,
+      cursorHeight: widget.cursorHeight,
+      cursorRadius: widget.cursorRadius,
+      cursorColor: widget.cursorColor,
       enabled: widget.enabled,
       readOnly: widget.readOnly,
       autofocus: widget.autofocus,
@@ -427,6 +480,7 @@ class RichComposerState extends State<RichComposer> {
       controller: controller,
       shortcuts: widget.shortcuts,
       extraShortcuts: _keyBindings,
+      exitKeys: widget.exitKeys,
       child: body,
     );
   }

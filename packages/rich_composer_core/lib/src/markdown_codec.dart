@@ -15,7 +15,7 @@ import 'standard_types.dart';
 /// | underline | `<u>text</u>`, or `__text__` with [underscoreUnderline] |
 /// | strike | `~~text~~` |
 /// | spoiler | `||text||` |
-/// | code | `` `text` `` |
+/// | code | `` `text` ``; a style on it goes outside: ``**`text`**`` |
 /// | link | `[text](url)` |
 /// | quote | `> ` before each line |
 /// | codeBlock | a fenced block with an optional language |

@@ -15,7 +15,11 @@ unless the maintainer asks for that step in so many words.**
 Read the `## Unreleased` sections of both changelogs.
 
 - Any entry marked **Breaking:** bumps the minor version while at `0.x`
-  (`0.1.2` to `0.2.0`).
+  (`0.1.2` to `0.2.0`). Breaking includes a changed rule on a
+  `StandardTypes` entry and a change to what a codec writes, not only a
+  changed signature: a peer on the old version reads the data differently.
+  If an entry describes such a change without the label, add the label
+  before choosing.
 - Otherwise bump the patch.
 
 The two packages share a version number and are released together, even if

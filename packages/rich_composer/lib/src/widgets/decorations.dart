@@ -1,8 +1,10 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+import 'package:rich_composer_core/rich_composer_core.dart';
 
 import '../controller.dart';
-import '../span_builder.dart';
 import '../theme.dart';
+import 'decoration_painting.dart';
 import 'editable_geometry.dart';
 
 /// Paints the entity backgrounds of the text field in [child]: rounded
@@ -107,7 +109,7 @@ class _DecorationPainter extends CustomPainter {
     final context = paintKey.currentContext;
     if (context == null) return;
     final value = controller.valueWithDetected;
-    if (value.entities.isEmpty) return;
+    if (value.entities.isEmpty && controller.pendingBlocks.isEmpty) return;
     final box = context.findRenderObject();
     final editable = findRenderEditable(context);
     if (box is! RenderBox ||
@@ -126,127 +128,64 @@ class _DecorationPainter extends CustomPainter {
 
     canvas.save();
     canvas.clipRect(Rect.fromLTRB(0, field.top, size.width, field.bottom));
-    final registry = controller.registry;
-    final fill = Paint();
-    for (final entity in value.entities) {
-      if (entity.end > length) continue;
-      final decoration = registry
-          .stylerOf(entity.type)
-          ?.decoration(entity, theme);
-      if (decoration == null) continue;
-      final boxes = editable.getBoxesForSelection(
-        TextSelection(baseOffset: entity.start, extentOffset: entity.end),
-      );
-      if (boxes.isEmpty) continue;
-      if (decoration.fullWidth) {
-        _paintBlock(canvas, decoration, boxes, field, size, fill);
-      } else {
-        _paintInline(canvas, decoration, boxes, origin, fill);
-      }
-    }
+    paintEntityDecorations(
+      canvas,
+      value: value,
+      stylers: controller.registry,
+      theme: theme,
+      direction: direction,
+      area: field,
+      bounds: size,
+      boxesFor: (start, end) => end > length
+          ? const []
+          : editable.getBoxesForSelection(
+              TextSelection(baseOffset: start, extentOffset: end),
+            ),
+      lineAt: (offset) => _lineAt(editable, offset),
+    );
+    _paintPendingBlocks(canvas, editable, field, size, length);
     canvas.restore();
   }
 
-  void _paintInline(
-    Canvas canvas,
-    EntityDecoration decoration,
-    List<TextBox> boxes,
-    Offset origin,
-    Paint fill,
-  ) {
-    final color = decoration.color;
-    if (color == null) return;
-    fill.color = color;
-    // One shape per line: boxes on the same line are joined.
-    final lines = <Rect>[];
-    for (final b in boxes) {
-      final rect = b.toRect();
-      if (lines.isNotEmpty &&
-          (lines.last.top - rect.top).abs() < 1 &&
-          rect.left <= lines.last.right + 1) {
-        lines[lines.length - 1] = lines.last.expandToInclude(rect);
-      } else {
-        lines.add(rect);
-      }
-    }
-    final radius = Radius.circular(decoration.radius);
-    for (final line in lines) {
-      if (line.width <= 0) continue;
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          decoration.padding.inflateRect(line).shift(origin),
-          radius,
-        ),
-        fill,
-      );
-    }
+  /// The vertical extent of the line the caret would be on at [offset].
+  static (double, double) _lineAt(RenderEditable editable, int offset) {
+    final caret = editable.getLocalRectForCaret(TextPosition(offset: offset));
+    final height = editable.preferredLineHeight;
+    final top = caret.center.dy - height / 2;
+    return (top, top + height);
   }
 
-  void _paintBlock(
+  /// A block toggled on an empty line has no entity yet. Its panel is drawn
+  /// on the caret's line, so the user sees what the next character starts.
+  void _paintPendingBlocks(
     Canvas canvas,
-    EntityDecoration decoration,
-    List<TextBox> boxes,
+    RenderEditable editable,
     Rect field,
-    Size bounds,
-    Paint fill,
+    Size size,
+    int length,
   ) {
-    var top = boxes.first.top;
-    var bottom = boxes.first.bottom;
-    var textLeft = boxes.first.left;
-    var textRight = boxes.first.right;
-    for (final b in boxes) {
-      if (b.top < top) top = b.top;
-      if (b.bottom > bottom) bottom = b.bottom;
-      if (b.left < textLeft) textLeft = b.left;
-      if (b.right > textRight) textRight = b.right;
-    }
-    // The panel extends into the field's content padding. Where there is
-    // none it stays inside the layer instead of being cut off.
-    var left = field.left;
-    var right = field.right;
-    if (decoration.hugContent) {
-      // The leading edge, where the bar is, stays at the edge of the field.
-      if (direction == TextDirection.rtl) {
-        left = field.left + textLeft;
-      } else {
-        right = (field.left + textRight).clamp(field.left, field.right);
-      }
-    }
-    final rect = Rect.fromLTRB(
-      (left - decoration.padding.left).clamp(0, bounds.width),
-      field.top + top,
-      (right + decoration.padding.right).clamp(0, bounds.width),
-      field.top + bottom,
-    );
-    final shape = RRect.fromRectAndRadius(
-      rect,
-      Radius.circular(decoration.radius),
-    );
-    final color = decoration.color;
-    if (color != null) {
-      fill.color = color;
-      canvas.drawRRect(shape, fill);
-    }
-    final barColor = decoration.barColor;
-    if (barColor != null && decoration.barWidth > 0) {
-      fill.color = barColor;
-      final bar = direction == TextDirection.rtl
-          ? Rect.fromLTRB(
-              rect.right - decoration.barWidth,
-              rect.top,
-              rect.right,
-              rect.bottom,
-            )
-          : Rect.fromLTRB(
-              rect.left,
-              rect.top,
-              rect.left + decoration.barWidth,
-              rect.bottom,
-            );
-      canvas.save();
-      canvas.clipRRect(shape);
-      canvas.drawRect(bar, fill);
-      canvas.restore();
+    final pending = controller.pendingBlocks;
+    if (pending.isEmpty) return;
+    final caret = controller.selection.start;
+    if (caret < 0 || caret > length) return;
+    final (top, bottom) = _lineAt(editable, caret);
+    final registry = controller.registry;
+    for (final entry in pending.entries) {
+      final decoration = registry
+          .stylerOf(entry.key)
+          ?.decoration(Entity(entry.key, caret, caret, entry.value), theme);
+      if (decoration == null || !decoration.fullWidth) continue;
+      paintBlockDecoration(
+        canvas,
+        decoration,
+        direction: direction,
+        area: field,
+        bounds: size,
+        top: top,
+        bottom: bottom,
+        textLeft: direction == TextDirection.rtl ? field.width : 0,
+        textRight: direction == TextDirection.rtl ? field.width : 0,
+      );
     }
   }
 

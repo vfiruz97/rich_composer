@@ -1,6 +1,16 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+/// The field that currently has the focus, when it edits [controller].
+EditableTextState? focusedFieldOf(TextEditingController controller) {
+  final context = primaryFocus?.context;
+  if (context == null) return null;
+  final state = context.findAncestorStateOfType<EditableTextState>();
+  return state != null && identical(state.widget.controller, controller)
+      ? state
+      : null;
+}
+
 /// Finds the render object of the text field below [context], or null.
 RenderEditable? findRenderEditable(BuildContext context) {
   RenderEditable? found;

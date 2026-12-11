@@ -85,6 +85,28 @@ void main() {
       '[**a**b](u:1)',
     );
     golden(
+      'styled code puts the style outside the code span',
+      RichValue('run npm i now', [
+        Entity('bold', 0, 13),
+        Entity('code', 4, 9),
+        Entity('italic', 4, 9),
+      ]),
+      '**run _`npm i`_ now**',
+    );
+    test('a style over part of code splits the code span', () {
+      final value = RichValue('abcd', [
+        Entity('code', 0, 4),
+        Entity('bold', 2, 4),
+      ]);
+      const codec = MarkdownCodec();
+      expect(codec.encode(value), '`ab`**`cd`**');
+      // The two spans read back as touching ranges, which merge.
+      expect(
+        normalize(codec.decode('`ab`**`cd`**'), StandardTypes.registry()),
+        value,
+      );
+    });
+    golden(
       'code is literal',
       RichValue(r'a*b\ ``c', [Entity('code', 0, 8)]),
       r'```a*b\ ``c```',

@@ -192,6 +192,8 @@ publishes to pub.dev, or bypasses a check.
 | Add a style, token or block | a `ComposerFeature` under `rich_composer/lib/src/features/` |
 | Add a Markdown-style typing rule | an `InputRule` registered by a feature |
 | Draw a background behind an entity | `SpanStyler.decoration` returning an `EntityDecoration` |
+| Change how sent messages are drawn | `widgets/rich_message.dart`; the shapes are shared in `widgets/decoration_painting.dart` |
+| Add a key that acts at the edge of the text | `widgets/exit_keys.dart`, backed by a method on the controller that reads only `EntityType` rules |
 | Add a toolbar button | `registry.toolbarItem` in a feature |
 | Add something every feature may register | `FeatureRegistry` in `feature.dart` and `ComposerRegistry` in `registry.dart` |
 | Add a colour or metric | `RichComposerTheme`, with a default derived from `ColorScheme` |

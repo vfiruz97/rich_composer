@@ -28,6 +28,8 @@ RichComposer(controller: controller, onSubmit: send)
 - **Undo and redo** that restore formatting.
 - **Copy and paste** that keep formatting inside the app.
 - **Codecs**: lossless JSON, Markdown and HTML, and an interface for your own.
+- **A read-only view**, `RichMessage`, that draws a sent message the way the
+  composer drew it.
 - Every piece of UI (toolbar, suggestion popup, context menu) is replaceable,
   and colours follow the app's `ThemeData`.
 
@@ -124,7 +126,7 @@ final controller = RichComposerController(
 | Feature | Adds |
 | --- | --- |
 | `BasicStylesFeature` | bold, italic, underline, strikethrough |
-| `CodeFeature` | inline monospace, which excludes other styles |
+| `CodeFeature` | inline monospace; combines with the other styles except links, and Markdown typed inside it stays literal |
 | `SpoilerFeature` | spoiler |
 | `LinkFeature` | links with an inline URL editor; optional address detection |
 | `ClearFormattingFeature` | a command and button that remove styles |
@@ -150,6 +152,20 @@ final controller = RichComposerController(
 
 Pass `shortcuts: false` to a feature to drop its bindings, or give
 `RichComposer.shortcuts` your own map.
+
+The arrow keys also leave what the caret is in when it sits at the edge of
+the text, where they would otherwise do nothing:
+
+| Key | Where | Result |
+| --- | --- | --- |
+| Down or Right | last line of a quote or code block that ends the text | a new line after the block |
+| Up or Left | first line of a block that starts the text | a new line before the block |
+| Down or Right | the very end of the text, inside a style such as monospace | the style stops for what is typed next |
+| Backspace | an empty field with a block or a style waiting for text | the block or style is dropped |
+
+`exitKeys: false` switches this off. `controller.exitForward()` and
+`exitBackward()` do the same from your own button, which is how a phone
+without arrow keys can offer it.
 
 ### Markdown as you type
 
@@ -271,11 +287,78 @@ ThemeData(
 )
 ```
 
+The caret is set with `cursorWidth`, `cursorHeight`, `cursorRadius` and
+`cursorColor`; it is 1.5 px wide by default.
+
 The controller also works with a plain `TextField` when you do not want the
 `RichComposer` shell. Wrap it with `RichComposerShortcuts` and
 `RichDecorations` for the shortcuts and painted backgrounds.
 
+## Showing a sent message
+
+`RichMessage` draws a value read-only with the same styles, rounded
+backgrounds, quote bar and code panels as the composer. Give it the registry
+of the controller that composed the value, or one built from the same
+features:
+
+```dart
+final registry = ComposerRegistry([
+  ...ComposerFeature.defaults,
+  const QuoteFeature(),
+  const CodeBlockFeature(),
+]);
+
+RichMessage(value: message, stylers: registry)
+```
+
+The panels are drawn in the widget's own `padding` (12 px on each side by
+default), so put the horizontal padding of a message bubble there instead of
+around the widget. It does not reveal spoilers or open links on a tap.
+
+## Editing a sent message
+
+Keep the `RichValue` you got from `onSubmit` (or its JSON) and give it back
+to the controller. Nothing is parsed, so every entity returns as it was:
+
+```dart
+controller.richValue = message;                       // the value itself
+controller.decode(const EntitiesJsonCodec(), json);   // or its JSON
+controller.decode(const MarkdownCodec(), markdown);   // or Markdown text
+```
+
+Markdown cannot carry mentions and other tokens unless it was written with
+`MarkdownCodec(entityLinks: true)`; prefer JSON for storage.
+
+## Reacting to a picked suggestion
+
+A trigger's `onPick` decides what a pick does. Besides inserting a token or
+text it can show a second level in the same popup, or close the popup and
+leave the rest to the app:
+
+```dart
+EmojiFeature<Emoji>(
+  search: findEmoji,
+  toText: (emoji) => emoji.text,
+  onPick: (emoji, query) {
+    if (emoji.tones.isNotEmpty) return ShowSuggestions(emoji.tones);
+    if (emoji.isGroup) {
+      openEmojiPanel(emoji); // your own picker
+      return const CloseSuggestions();
+    }
+    return null; // insert the emoji
+  },
+)
+```
+
+In a strip the left and right arrow keys move the highlight, as up and down
+do in a list.
+
 ## Paste and copy
+
+Pasted text is inserted as it is: `**bold**` stays seven characters, the
+same as when a whole word is inserted by autocorrect. Set
+`parseMarkdownOnPaste: true` to read pasted text as Markdown instead, so
+styles, quotes and fenced code blocks arrive formatted.
 
 Text copied from a composer and pasted into any composer in the same app
 keeps its formatting. Flutter can only put plain text on the system
@@ -307,6 +390,8 @@ RichComposerController(
   With your own `InputDecoration`, keep at least 8 px of horizontal padding.
 - On the web, monospace text needs a monospace font bundled with the app;
   set `RichComposerTheme.monospaceFontFamily` to it.
+- A block toggled on an empty line, or started by its marker, shows its
+  panel at once and becomes part of the value with the first character.
 - Detected entities (`LinkFeature(detect: true)`) are not part of the value.
   Use `submitDetected: true` on `RichComposer` or
   `controller.encode(codec, includeDetected: true)` to send them.

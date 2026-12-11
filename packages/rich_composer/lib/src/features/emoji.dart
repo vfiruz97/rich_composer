@@ -7,6 +7,8 @@ import '../trigger.dart';
 
 /// Emoji shortcodes: typing `:smi` opens a strip of matches, and picking one
 /// replaces the shortcode with the emoji text. No entity is stored.
+/// [onPick] can turn a pick into something else, such as a second strip of
+/// variants.
 ///
 /// ```dart
 /// EmojiFeature<String>(
@@ -23,6 +25,7 @@ class EmojiFeature<T> extends ComposerFeature {
     required this.search,
     required this.toText,
     this.itemBuilder,
+    this.onPick,
     this.trigger = ':',
     this.minQueryLength = 2,
     this.maxQueryLength = 32,
@@ -39,6 +42,19 @@ class EmojiFeature<T> extends ComposerFeature {
   /// Builds one suggestion. Defaults to the emoji text.
   final Widget Function(BuildContext context, T item, bool highlighted)?
   itemBuilder;
+
+  /// Decides what a pick does. Return null to insert [toText] of the item,
+  /// which is also what happens without this callback.
+  ///
+  /// This is the place to react to a pick: show a second level with
+  /// [ShowSuggestions], or open a picker of your own and return
+  /// [CloseSuggestions].
+  ///
+  /// ```dart
+  /// onPick: (emoji, query) =>
+  ///     emoji.tones.isEmpty ? null : ShowSuggestions(emoji.tones),
+  /// ```
+  final TriggerResult? Function(T item, String query)? onPick;
 
   /// The character that starts a shortcode.
   final String trigger;
@@ -76,7 +92,8 @@ class EmojiFeature<T> extends ComposerFeature {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               child: Text(toText(item), style: const TextStyle(fontSize: 22)),
             ),
-        onPick: (item, query) => InsertText(toText(item)),
+        onPick: (item, query) =>
+            onPick?.call(item, query) ?? InsertText(toText(item)),
       ),
     );
   }

@@ -116,10 +116,14 @@ typedef EntityDecorationBuilder = EntityDecoration? Function(
 /// ```
 class EntityDecoration {
   /// A rounded background that hugs the text, line by line.
+  ///
+  /// With [reserveSpace] the line is widened by the horizontal [padding], so
+  /// the shape has room of its own and does not touch the text beside it.
   const EntityDecoration({
     this.color,
     this.radius = 4,
     this.padding = const EdgeInsets.symmetric(horizontal: 2),
+    this.reserveSpace = false,
   }) : fullWidth = false,
        hugContent = false,
        barColor = null,
@@ -135,7 +139,8 @@ class EntityDecoration {
     this.radius = 6,
     this.padding = const EdgeInsets.symmetric(horizontal: 8),
     this.hugContent = false,
-  }) : fullWidth = true;
+  }) : fullWidth = true,
+       reserveSpace = false;
 
   /// The fill colour, or null for none.
   final Color? color;
@@ -145,6 +150,13 @@ class EntityDecoration {
 
   /// How far the shape extends beyond the text.
   final EdgeInsets padding;
+
+  /// Whether the text beside an inline shape moves aside by the horizontal
+  /// [padding]. Without it the shape extends over its neighbours.
+  ///
+  /// The room is letter spacing on the characters at the two edges; no
+  /// character is added to the text.
+  final bool reserveSpace;
 
   /// Whether the shape is a panel over whole lines rather than a background
   /// behind the text.
@@ -181,7 +193,8 @@ abstract class StylerLookup {
 /// (the text a suggestion pick will replace) in a faded accent colour.
 ///
 /// With [decorationFallback] an inline [EntityDecoration] becomes a plain
-/// text background; pass false when `RichDecorations` paints them.
+/// text background; pass false when `RichDecorations` paints them. Only then
+/// is the room of [EntityDecoration.reserveSpace] made.
 TextSpan buildRichSpan({
   required RichValue value,
   required StylerLookup stylers,
@@ -238,6 +251,29 @@ TextSpan buildRichSpan({
       ..add(highlight.start)
       ..add(highlight.end);
   }
+  // Room beside inline decorations, keyed by the offset where the widened
+  // character ends.
+  final spacing = <int, double>{};
+  if (!decorationFallback) {
+    for (final e in entities) {
+      final decoration = stylers.stylerOf(e.type)!.decoration(e, theme);
+      if (decoration == null ||
+          decoration.fullWidth ||
+          !decoration.reserveSpace) {
+        continue;
+      }
+      void widen(int end, double by) {
+        if (by <= 0 || end <= 0 || text.codeUnitAt(end - 1) == 0x0A) return;
+        cuts.add(graphemeBoundaryBefore(text, end - 1));
+        spacing[end] = (spacing[end] ?? 0) + by;
+      }
+
+      // Letter spacing follows its character, so the leading room belongs
+      // to the character before the entity.
+      widen(e.start, decoration.padding.left);
+      widen(e.end, decoration.padding.right);
+    }
+  }
   final offsets = cuts.toList()..sort();
 
   final children = <TextSpan>[];
@@ -279,6 +315,12 @@ TextSpan buildRichSpan({
           label ??= stylers.stylerOf(e.type)!.semanticsLabel(e);
         }
       }
+    }
+    final extra = spacing[to];
+    if (extra != null) {
+      segment = segment.copyWith(
+        letterSpacing: (segment.letterSpacing ?? 0) + extra,
+      );
     }
     if (hasTrigger && from >= trigger.start && to <= trigger.end) {
       segment = segment.copyWith(

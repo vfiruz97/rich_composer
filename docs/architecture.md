@@ -26,7 +26,7 @@ Everything else follows from that choice.
 
 | File | Holds |
 | --- | --- |
-| `entity.dart` | `Entity`, `EntityType` and its rules (`EntityKind`, `EdgeBehavior`, `excludes`, `mergeAdjacent`, `singleLine`, `TokenDeleteMode`) |
+| `entity.dart` | `Entity`, `EntityType` and its rules (`EntityKind`, `EdgeBehavior`, `excludes`, `mergeAdjacent`, `singleLine`, `literal`, `TokenDeleteMode`) |
 | `registry.dart` | `EntityRegistry`: type id to `EntityType`. Unknown ids get `EntityType.unknown` and are preserved. |
 | `rich_value.dart` | `RichValue`: immutable text and sorted entities |
 | `text_edit.dart` | `TextEdit` and `TextEdit.diff`, which derives one edit from two strings |
@@ -79,7 +79,10 @@ the invariants over random values and edits.
 | `widgets/toolbar*.dart` | The selection toolbar and its overlay host |
 | `widgets/suggestions_host.dart` | The suggestion popup and its overlay host |
 | `widgets/context_menu.dart` | The system text menu with a Format entry |
-| `widgets/decorations.dart` | `RichDecorations`: paints entity backgrounds |
+| `widgets/decorations.dart` | `RichDecorations`: paints entity backgrounds in the field |
+| `widgets/decoration_painting.dart` | The shapes themselves, shared by the field and `RichMessage` |
+| `widgets/rich_message.dart` | `RichMessage`: a value drawn read-only |
+| `widgets/exit_keys.dart` | The arrow-key commands that leave a block or a style |
 | `widgets/editable_geometry.dart` | Finds the `RenderEditable` and maps text ranges to rectangles |
 
 ## How one keystroke flows
@@ -153,6 +156,22 @@ wraps the field and paints those shapes, reading rectangles from
 field in translucent colours so it works with filled input decorations.
 Without that layer the span builder falls back to a plain text background.
 
+An inline decoration with `reserveSpace` gets room of its own. The span
+builder cuts off the last character of the range and the character before
+the range and gives each letter spacing equal to the padding; the engine
+puts letter spacing after the glyph. The box of the range then already
+includes the trailing room, so the painter extends the shape on the leading
+side only.
+
+An empty line at the start or the end of a block has no boxes; the panel
+is extended to the line a caret there would be on.
+
+A block that waits on an empty line has no entity. The painter reads
+`controller.pendingBlocks` and draws the panel at the caret's line.
+
+`RichMessage` builds the same span with `Text.rich` and paints the same
+shapes behind it, reading rectangles from the `RenderParagraph`.
+
 Overlays (toolbar, popup) use `OverlayPortal`. They are wrapped in
 `TextFieldTapRegion` and their buttons do not request focus, so tapping them
 does not dismiss the keyboard.
@@ -170,6 +189,20 @@ Typed callbacks of a generic `TriggerSpec<T>` are only ever called through
 its own methods (`runSearch`, `buildItem`, `pick`, `unmatched`), because the
 registry stores specs as `TriggerSpec<Object?>` and a direct call would fail
 at run time.
+
+`SuggestionsController.pick` asks the spec for the result first. A
+`ShowSuggestions` result replaces the items and stays in the popup; any
+other result goes to `controller.applySuggestion`.
+
+## Leaving a block or a style
+
+`exitForward` and `exitBackward` on the controller read only the kind and
+edge rules of the types. A block is left by writing a line break beside it
+directly, because an insertion at a block's edge would grow it. The key
+bindings live in `RichComposerShortcuts`; each is enabled only where it
+applies, so the key otherwise reaches the text field. `RichComposer` shares
+the arrow keys with the suggestion popup, which comes first while it is
+open.
 
 ## Undo
 
@@ -198,5 +231,7 @@ richer formats with a plugin of its choice.
 | package `controller_test.dart` | Controller logic without a widget |
 | package `tokens_test.dart`, `blocks_test.dart`, `input_rules_test.dart`, `clipboard_test.dart` | Features at controller level, plus widget tests where they draw |
 | package `rich_composer_test.dart`, `toolbar_test.dart`, `suggestions_test.dart` | Widgets, keys and overlays |
+| package `exit_test.dart` | Leaving blocks and styles, at controller level and by key |
+| package `rich_message_test.dart` | What the read-only view paints |
 | package `readme_test.dart` | The README's samples compile and work |
 | example `smoke_test.dart` | Each demo screen opens and shows output |

@@ -66,8 +66,9 @@ abstract class InputRule {
 /// delimiter is typed.
 ///
 /// The rule does not fire when the text between the delimiters is empty,
-/// starts or ends with whitespace or spans a line break, or where the style
-/// is not allowed (inside inline code, over a mention).
+/// starts or ends with whitespace or spans a line break, where the style
+/// is not allowed (over a mention), or when a delimiter lies inside literal
+/// text such as inline code.
 ///
 /// ```dart
 /// const DelimiterRule(id: 'acme.mark', delimiter: '==', typeId: 'acme.mark');
@@ -146,8 +147,9 @@ class DelimiterRule extends InputRule {
     for (final e in value.inRange(open, caret)) {
       final type = registry.typeOf(e.type);
       // Never edit inside a token, and never cut through an entity edge
-      // with the delimiters.
-      if (type.kind == EntityKind.token &&
+      // with the delimiters. Delimiters inside literal text are text.
+      if ((type.kind == EntityKind.token ||
+              (type.literal && e.type != typeId)) &&
           (e.overlaps(open, from) || e.overlaps(closeStart, caret))) {
         return null;
       }

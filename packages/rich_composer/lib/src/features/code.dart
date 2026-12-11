@@ -10,8 +10,12 @@ import '../toolbar_item.dart';
 /// Inline monospace text. Shortcut: Mod+Shift+M. Typing `` `text` `` applies
 /// it.
 ///
-/// Monospace excludes every other style: applying it clears them from the
-/// range, and their toolbar buttons are disabled inside it.
+/// Its background has a little room of its own on both sides, so it does
+/// not touch the text beside it.
+///
+/// Monospace combines with bold, italic, underline, strikethrough and
+/// spoiler, but not with a link. Its text is literal: Markdown typed inside
+/// it stays as typed, and a paste into it keeps only the text.
 ///
 /// ```dart
 /// RichComposerController(features: const [CodeFeature()]);
@@ -38,8 +42,11 @@ class CodeFeature extends ComposerFeature {
           fontFamily: theme.monospaceFontFamily,
           fontFamilyFallback: theme.monospaceFontFamilyFallback,
         ),
-        decoration: (entity, theme) =>
-            EntityDecoration(color: theme.codeBackgroundColor),
+        decoration: (entity, theme) => EntityDecoration(
+          color: theme.codeBackgroundColor,
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          reserveSpace: true,
+        ),
       ),
     );
     final command = ComposerCommand.toggle(TypeIds.code);

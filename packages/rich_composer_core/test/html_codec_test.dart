@@ -114,8 +114,13 @@ void main() {
 
     test('a registry normalises what was read', () {
       final strict = HtmlCodec(registry: StandardTypes.registry());
-      final v = strict.decode('<code>a<b>b</b></code>');
+      final v = strict.decode('<code>a<a href="x:1">b</a></code>');
       expect(v.entities, hasLength(1));
+      // Bold inside code is kept: the two combine.
+      expect(
+        strict.decode('<code>a<b>b</b></code>').entities,
+        [Entity('code', 0, 2), Entity('bold', 1, 2)],
+      );
     });
   });
 

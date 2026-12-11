@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 
 import '../controller.dart';
 import '../feature.dart';
+import 'editable_geometry.dart';
+import 'exit_keys.dart';
 
 /// Connects keyboard shortcuts and undo/redo to a [RichComposerController].
 ///
@@ -28,6 +30,7 @@ class RichComposerShortcuts extends StatelessWidget {
     this.shortcuts,
     this.extraShortcuts = const {},
     this.richClipboard = true,
+    this.exitKeys = true,
   });
 
   /// The controller that commands act on.
@@ -53,6 +56,14 @@ class RichComposerShortcuts extends StatelessWidget {
   /// app.
   final bool richClipboard;
 
+  /// Whether the arrow keys leave a block or a style at the edge of the
+  /// text: down or right on the last line adds a line after a quote or a
+  /// code block that ends the text, up or left on the first line adds one
+  /// before a block that starts it, and right at the very end of the text
+  /// stops a style such as monospace. Anywhere else the keys move the caret
+  /// as usual.
+  final bool exitKeys;
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -61,6 +72,7 @@ class RichComposerShortcuts extends StatelessWidget {
       builder: (context, child) {
         final platform = defaultTargetPlatform;
         final bindings = {
+          if (exitKeys) ...exitKeyBindings(),
           ...shortcuts ?? controller.registry.shortcuts,
           ...extraShortcuts,
         };
@@ -111,18 +123,8 @@ class _CommandAction extends Action<ComposerCommandIntent> {
   }
 }
 
-/// The field that currently has the focus, when it edits [controller].
-EditableTextState? _focusedField(RichComposerController controller) {
-  final context = primaryFocus?.context;
-  if (context == null) return null;
-  final state = context.findAncestorStateOfType<EditableTextState>();
-  return state != null && identical(state.widget.controller, controller)
-      ? state
-      : null;
-}
-
 void _afterClipboardEdit(RichComposerController controller) {
-  final field = _focusedField(controller);
+  final field = focusedFieldOf(controller);
   if (field == null || !field.mounted) return;
   field.hideToolbar();
   if (controller.selection.isValid) {
@@ -143,7 +145,7 @@ class _CopyAction extends Action<CopySelectionTextIntent> {
 
   @override
   Object? invoke(CopySelectionTextIntent intent) {
-    final field = _focusedField(controller);
+    final field = focusedFieldOf(controller);
     if (field != null && field.widget.obscureText) return null;
     final readOnly = field?.widget.readOnly ?? false;
     if (intent.collapseSelection && !readOnly) {
@@ -162,7 +164,7 @@ class _PasteAction extends Action<PasteTextIntent> {
 
   @override
   Object? invoke(PasteTextIntent intent) {
-    if (_focusedField(controller)?.widget.readOnly ?? false) return null;
+    if (focusedFieldOf(controller)?.widget.readOnly ?? false) return null;
     controller.paste().then((_) => _afterClipboardEdit(controller));
     return null;
   }

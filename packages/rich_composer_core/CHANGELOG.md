@@ -1,5 +1,13 @@
 ## Unreleased
 
+- **Breaking:** `StandardTypes.code` excludes only `link`. It
+  overlaps bold, italic, underline, strike and spoiler. A peer on 0.1.1 or
+  older drops one of two such overlapping entities when it normalises.
+- `EntityType.literal`: a `DelimiterRule` does not fire when one of its
+  delimiters lies inside a literal range. `StandardTypes.code` is literal.
+- **Breaking:** `MarkdownCodec` writes a style on inline code outside the
+  code span (`**`code`**`), where it used to drop the style.
+
 ## 0.1.1
 
 No changes; released with rich_composer 0.1.1.

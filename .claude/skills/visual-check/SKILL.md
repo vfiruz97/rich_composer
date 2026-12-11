@@ -34,6 +34,27 @@ In the full-featured screen:
   vanish and the style appears; one undo brings them back.
 - Type `> ` then text: the quote bar and panel appear beside the text
   without overlapping it. Add a line, then leave on an empty line.
+- Type three backticks and a line break on an empty line: the code panel
+  appears at once, before any character. Type code, then press the down
+  arrow on its last line: a plain line appears below the panel.
+- In a code block add a line (Shift+Enter): the panel covers the new empty
+  line before anything is typed on it.
+- Start a code block or a quote in an empty field and press Backspace: the
+  empty panel goes away. Type one character in a new block and delete it:
+  the panel goes with it.
+- Paste Markdown (`**b**`, a `> ` line, a fenced block): it arrives
+  formatted, because the demo sets `parseMarkdownOnPaste`.
+- Tap a sent bubble: its text returns to the field with all formatting, and
+  sending replaces that bubble.
+- Select text inside monospace and press Mod+B: it becomes bold monospace.
+  Type `__x__` inside monospace: it stays as typed.
+- Type `` `mono` `` straight after a word and type on after it (use the
+  right arrow at the end first): the background has a little room on both
+  sides and does not touch the neighbouring letters.
+- Send a message with a quote, a code block and monospace: the bubble above
+  the field draws them like the field did.
+- Type `:thu` and pick the thumb: a second strip of skin tones replaces the
+  first; the left and right arrows move the highlight.
 - Type `@an`: the popup sits above the field; arrows move the highlight,
   Enter picks, Escape closes and keeps focus. Backspace after the mention
   removes it whole.
@@ -50,6 +71,9 @@ themes (the example follows the system setting).
 
 ## Known limits of automated browsers
 
+- An automated browser may not be allowed to write the system clipboard, so
+  a paste cannot be driven from it. Paste by hand, or rely on
+  `clipboard_test.dart`.
 - Synthetic key presses may drop modifiers. Shift+Enter arriving as Enter
   will send the message; that is the tool, not the package. Key bindings are
   covered by widget tests.
