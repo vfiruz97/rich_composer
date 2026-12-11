@@ -27,6 +27,7 @@ export 'src/toolbar_item.dart';
 export 'src/trigger.dart';
 export 'src/widgets/context_menu.dart';
 export 'src/widgets/decorations.dart';
+export 'src/widgets/material_ui_bridge.dart';
 export 'src/widgets/rich_composer.dart';
 export 'src/widgets/rich_message.dart';
 export 'src/widgets/shortcuts.dart';

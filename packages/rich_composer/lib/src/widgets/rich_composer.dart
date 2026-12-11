@@ -13,6 +13,7 @@ import '../trigger.dart';
 import 'context_menu.dart';
 import 'decorations.dart';
 import 'exit_keys.dart';
+import 'material_ui_bridge.dart';
 import 'shortcuts.dart';
 import 'suggestions_host.dart';
 import 'toolbar_host.dart';
@@ -82,6 +83,10 @@ class RichComposer extends StatefulWidget {
     this.cursorHeight,
     this.cursorRadius,
     this.cursorColor,
+    this.materialTheme,
+    this.onTap,
+    this.autocorrect = true,
+    this.enableSuggestions = true,
   });
 
   /// Holds the value. Create one to read the text, format it or set features.
@@ -205,6 +210,20 @@ class RichComposer extends StatefulWidget {
 
   /// Colour of the caret. Defaults to the app's text selection theme.
   final Color? cursorColor;
+
+  /// Called when the field is tapped.
+  final GestureTapCallback? onTap;
+
+  /// Whether the soft keyboard corrects words as they are typed.
+  final bool autocorrect;
+
+  /// Whether the soft keyboard shows word suggestions.
+  final bool enableSuggestions;
+
+  /// The `material_ui` theme of the field, its toolbar and its popup, for
+  /// an app that builds its screens with Flutter's own Material library and
+  /// so has no `material_ui` theme of its own. See [MaterialUiBridge].
+  final ThemeData? materialTheme;
 
   /// Receives images and other files inserted from the keyboard or the
   /// clipboard. The composer does not handle them itself.
@@ -401,13 +420,17 @@ class RichComposerState extends State<RichComposer> {
       controller: controller,
       focusNode: _focusNode,
       scrollController: _scroll,
-      contextMenuBuilder:
-          widget.contextMenuBuilder ??
-          (context, editableTextState) => RichContextMenu(
-            controller: controller,
-            editableTextState: editableTextState,
-            items: items,
-          ),
+      // The menu is built in the app's overlay, outside the bridge below.
+      contextMenuBuilder: (context, editableTextState) => MaterialUiBridge(
+        theme: widget.materialTheme,
+        child:
+            widget.contextMenuBuilder?.call(context, editableTextState) ??
+            RichContextMenu(
+              controller: controller,
+              editableTextState: editableTextState,
+              items: items,
+            ),
+      ),
       minLines: widget.minLines,
       maxLines: widget.maxLines,
       style: widget.style,
@@ -419,6 +442,9 @@ class RichComposerState extends State<RichComposer> {
       readOnly: widget.readOnly,
       autofocus: widget.autofocus,
       textCapitalization: widget.textCapitalization,
+      onTap: widget.onTap,
+      autocorrect: widget.autocorrect,
+      enableSuggestions: widget.enableSuggestions,
       inputFormatters: widget.inputFormatters,
       contentInsertionConfiguration: widget.contentInsertionConfiguration,
       keyboardType: TextInputType.multiline,
@@ -476,12 +502,15 @@ class RichComposerState extends State<RichComposer> {
       );
     }
 
-    return RichComposerShortcuts(
-      controller: controller,
-      shortcuts: widget.shortcuts,
-      extraShortcuts: _keyBindings,
-      exitKeys: widget.exitKeys,
-      child: body,
+    return MaterialUiBridge(
+      theme: widget.materialTheme,
+      child: RichComposerShortcuts(
+        controller: controller,
+        shortcuts: widget.shortcuts,
+        extraShortcuts: _keyBindings,
+        exitKeys: widget.exitKeys,
+        child: body,
+      ),
     );
   }
 }

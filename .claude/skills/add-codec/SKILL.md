@@ -18,6 +18,9 @@ They turn a `RichValue` into an external form and back.
 - Decide and document whether the codec is **lossless**. Lossless means
   `decode(encode(v)) == v` for every valid value, including app-defined
   type ids the codec has never heard of.
+- Where an app needs its own syntax for a type, make it an option the app
+  passes in, as `MarkdownCodec.tokenLinks` does, never a type id inside the
+  codec.
 - A codec may take an `EntityRegistry` to tell tokens and blocks apart. It
   defaults to the standard types. It must not hard-code behaviour for ids
   outside the format's own syntax table.

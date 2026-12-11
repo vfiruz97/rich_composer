@@ -1,5 +1,12 @@
 ## Unreleased
 
+- `RichComposer` works in an app that builds its screens with Flutter's own
+  Material library. It supplies the `material_ui` `Material` and
+  localizations it needs itself (`MaterialUiBridge`), including around the
+  system text menu. `materialTheme` gives it the app's colours and font.
+- `RichComposer` has `onTap`, `autocorrect` and `enableSuggestions`, passed
+  to its text field.
+
 - **Breaking:** monospace combines with bold, italic, underline,
   strikethrough and spoiler instead of excluding them. Their buttons work
   inside it, and applying monospace keeps them. Links stay excluded.

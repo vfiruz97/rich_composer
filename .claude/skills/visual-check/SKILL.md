@@ -66,6 +66,11 @@ In the full-featured screen:
 - Switch the output tabs: raw text, JSON, Markdown and HTML follow the
   field.
 
+The example uses `material_ui` throughout. For a change to anything an app
+on Flutter's own Material would show, also run the composer inside such an
+app (one migrating to the package is ideal), or rely on
+`material_ui_bridge_test.dart` and say so.
+
 Then the mentions-only and custom-token screens, and both light and dark
 themes (the example follows the system setting).
 

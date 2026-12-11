@@ -83,6 +83,7 @@ the invariants over random values and edits.
 | `widgets/decoration_painting.dart` | The shapes themselves, shared by the field and `RichMessage` |
 | `widgets/rich_message.dart` | `RichMessage`: a value drawn read-only |
 | `widgets/exit_keys.dart` | The arrow-key commands that leave a block or a style |
+| `widgets/material_ui_bridge.dart` | `MaterialUiBridge`: the `material_ui` pieces an app on Flutter's own Material lacks |
 | `widgets/editable_geometry.dart` | Finds the `RenderEditable` and maps text ranges to rectangles |
 
 ## How one keystroke flows

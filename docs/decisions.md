@@ -134,6 +134,10 @@ the reason in a sentence or two.
   since nothing inside one is parsed. A style over part of a monospace
   range splits it into two spans, which merge again when read back through
   a registry.
+- **`tokenLinks` take precedence over `entityLinks`** for their types. A
+  token without an id is written as its plain text, since there is nothing
+  to link to. Parentheses in the id are percent-encoded so the address
+  never needs angle brackets, which simpler readers do not understand.
 - **Markdown is chat-flavoured:** a line break is a line break; there are no
   paragraphs, headings or lists.
 
@@ -141,6 +145,13 @@ the reason in a sentence or two.
 
 - **Material comes from the `material_ui` package,** with a minimum Flutter
   of 3.47, because the Material library inside Flutter is deprecated there.
+- **`RichComposer` bridges to apps still on Flutter's Material library.**
+  Such an app has no `material_ui` `Material` or localizations, and the
+  field throws without them. `MaterialUiBridge` adds only what is missing,
+  so it does nothing in a `material_ui` app. The system text menu is built
+  in the app's overlay, outside the field, so it is wrapped separately. The
+  package itself still imports only `material_ui`; the app's theme is not
+  read across, it is given with `materialTheme`.
 - **`clearOnSubmit` defaults to true.**
 - **Enter sends on desktop and web; on phones it adds a line.** Shift+Enter
   always adds a line.

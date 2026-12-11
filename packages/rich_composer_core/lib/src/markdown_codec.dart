@@ -28,6 +28,16 @@ import 'standard_types.dart';
 /// are written as their plain text, unless [entityLinks] is on, which writes
 /// them as `[@Ann](entity:mention?…)` and reads them back exactly.
 ///
+/// [tokenLinks] write chosen token types as links with an address of the
+/// app's own instead, such as `[@Ann](acme-user:42)`, for a renderer or a
+/// server that already understands that form:
+///
+/// ```dart
+/// const MarkdownCodec(tokenLinks: [
+///   MarkdownTokenLink(typeId: TypeIds.mention, scheme: 'acme-user:'),
+/// ]);
+/// ```
+///
 /// ```dart
 /// const codec = MarkdownCodec();
 /// codec.encode(RichValue('Hi Ann', [Entity('bold', 0, 2)])); // **Hi** Ann
@@ -38,6 +48,7 @@ class MarkdownCodec extends RichCodec<String> {
   const MarkdownCodec({
     this.underscoreUnderline = false,
     this.entityLinks = false,
+    this.tokenLinks = const [],
     this.registry,
   });
 
@@ -48,6 +59,24 @@ class MarkdownCodec extends RichCodec<String> {
   /// Whether tokens and types without Markdown syntax are written as links
   /// with an `entity:` address, so that they survive a round trip.
   final bool entityLinks;
+
+  /// Token types written as links with an address of the app's own. They
+  /// take precedence over [entityLinks] for their types.
+  final List<MarkdownTokenLink> tokenLinks;
+
+  MarkdownTokenLink? _tokenLinkFor(String typeId) {
+    for (final link in tokenLinks) {
+      if (link.typeId == typeId) return link;
+    }
+    return null;
+  }
+
+  MarkdownTokenLink? _tokenLinkAt(String url) {
+    for (final link in tokenLinks) {
+      if (url.startsWith(link.scheme)) return link;
+    }
+    return null;
+  }
 
   /// Tells tokens and blocks apart when encoding. Defaults to the standard
   /// types.
@@ -85,6 +114,9 @@ class MarkdownCodec extends RichCodec<String> {
         blocks.add(e);
       } else if (types.typeOf(e.type).kind == EntityKind.block) {
         continue;
+      } else if (_tokenLinkFor(e.type) case final link?) {
+        // Without an id there is nothing to link to: the text stays plain.
+        if (e.data[link.idKey] != null) inline.add(e);
       } else if (_ranks.containsKey(e.type) || entityLinks) {
         if (e.type == TypeIds.link && e.data[EntityKeys.href] is! String) {
           continue;
@@ -310,11 +342,21 @@ class MarkdownCodec extends RichCodec<String> {
             TypeIds.spoiler => '||',
             TypeIds.link =>
               '](${_destination(e.data[EntityKeys.href]! as String)})',
-            _ => '](${_destination(_entityAddress(e))})',
+            _ => '](${_destination(_addressOf(e))})',
           });
       }
     }
     return out.toString();
+  }
+
+  String _addressOf(Entity e) {
+    final link = _tokenLinkFor(e.type);
+    if (link == null) return _entityAddress(e);
+    // Parentheses are escaped too, so the address never needs `<…>`.
+    final id = Uri.encodeComponent('${e.data[link.idKey]}')
+        .replaceAll('(', '%28')
+        .replaceAll(')', '%29');
+    return '${link.scheme}$id';
   }
 
   static String _entityAddress(Entity e) {
@@ -754,14 +796,25 @@ class _Inline {
       i = end + 1;
     }
     if (i >= s.length || s[i] != ')') return null;
-    final entity = _entityFor(url.toString().replaceAll('%0A', '\n'));
+    final entity = _entityFor(codec, url.toString().replaceAll('%0A', '\n'));
     if (entity == null) return null;
     final children = _tokenize(s.substring(start + 1, labelEnd));
     return (_Tok.span('', entity, children), i + 1);
   }
 
-  static Entity? _entityFor(String url) {
+  static Entity? _entityFor(MarkdownCodec codec, String url) {
     if (url.isEmpty) return null;
+    final tokenLink = codec._tokenLinkAt(url);
+    if (tokenLink != null) {
+      try {
+        final id = Uri.decodeComponent(url.substring(tokenLink.scheme.length));
+        if (id.isEmpty) return null;
+        // The display text is added once the label is known.
+        return Entity(tokenLink.typeId, 0, 0, {tokenLink.idKey: id});
+      } on ArgumentError {
+        return null;
+      }
+    }
     if (!url.startsWith(MarkdownCodec.entityScheme)) {
       return Entity(TypeIds.link, 0, 0, {EntityKeys.href: url});
     }
@@ -901,11 +954,49 @@ class _Inline {
         }
         final end = base + _out.length;
         if (end > at) {
-          entities.add(Entity(t.entity!.type, at, end, t.entity!.data));
+          var data = t.entity!.data;
+          if (codec._tokenLinkFor(t.entity!.type) != null) {
+            data = {
+              ...data,
+              EntityKeys.display: _out.toString().substring(at - base),
+            };
+          }
+          entities.add(Entity(t.entity!.type, at, end, data));
         }
       } else {
         _out.write(t.text);
       }
     }
   }
+}
+
+/// Writes the tokens of one type as Markdown links with an address of the
+/// app's own, and reads such links back as tokens. Used by
+/// [MarkdownCodec.tokenLinks].
+///
+/// A token of [typeId] is written as `[display](scheme + id)`, where the id
+/// is `data[idKey]`, URL-encoded. A link whose address starts with [scheme]
+/// is read as a token of [typeId] whose data holds the id under [idKey] and
+/// the label as its display text.
+///
+/// ```dart
+/// // [@Ann](acme-user:42) <-> Entity('mention', …, {'id': '42', 'display': '@Ann'})
+/// const MarkdownTokenLink(typeId: TypeIds.mention, scheme: 'acme-user:');
+/// ```
+class MarkdownTokenLink {
+  /// Links tokens of [typeId] with addresses starting with [scheme].
+  const MarkdownTokenLink({
+    required this.typeId,
+    required this.scheme,
+    this.idKey = EntityKeys.id,
+  }) : assert(scheme != '');
+
+  /// The token type.
+  final String typeId;
+
+  /// The start of the address, including its colon, such as `acme-user:`.
+  final String scheme;
+
+  /// The key of the id in the entity data. Read back as a string.
+  final String idKey;
 }

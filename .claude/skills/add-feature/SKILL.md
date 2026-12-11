@@ -75,6 +75,11 @@ Checklist:
       `backgroundColor`. Set `reserveSpace` when the shape would touch
       the neighbouring text. The same styler draws the type in
       `RichMessage`; test it there too.
+- [ ] Anything drawn in an overlay that is not an `OverlayPortal` below
+      the composer (the system text menu is one) is wrapped in
+      `MaterialUiBridge`, or it breaks in apps on Flutter's own Material.
+      `material_ui_bridge_test.dart` runs the composer without `material_ui`
+      ancestors; extend it for new UI.
 - [ ] A new colour or metric is a field on `RichComposerTheme` with a
       default from `ColorScheme`, and is added to `copyWith`, `lerp`, `==`
       and `hashCode`.

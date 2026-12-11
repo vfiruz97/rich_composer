@@ -290,6 +290,30 @@ ThemeData(
 The caret is set with `cursorWidth`, `cursorHeight`, `cursorRadius` and
 `cursorColor`; it is 1.5 px wide by default.
 
+### In an app built on Flutter's own Material library
+
+The composer's widgets come from the `material_ui` package, which does not
+see the `Material`, theme and localizations of `package:flutter/material.dart`.
+`RichComposer` supplies what it is missing itself, so it works in such an
+app unchanged. Give it the app's colours and font with `materialTheme`, a
+`material_ui` `ThemeData`:
+
+```dart
+import 'package:material_ui/material_ui.dart' as mu;
+
+RichComposer(
+  controller: controller,
+  materialTheme: mu.ThemeData(
+    colorScheme: mu.ColorScheme.fromSeed(seedColor: brandColor),
+    fontFamily: 'Inter',
+  ),
+  decoration: const mu.InputDecoration(border: mu.InputBorder.none),
+)
+```
+
+`decoration` is a `material_ui` `InputDecoration` too. Wrap your own widgets
+built on `material_ui` in `MaterialUiBridge` for the same effect.
+
 The controller also works with a plain `TextField` when you do not want the
 `RichComposer` shell. Wrap it with `RichComposerShortcuts` and
 `RichDecorations` for the shortcuts and painted backgrounds.
@@ -328,6 +352,16 @@ controller.decode(const MarkdownCodec(), markdown);   // or Markdown text
 
 Markdown cannot carry mentions and other tokens unless it was written with
 `MarkdownCodec(entityLinks: true)`; prefer JSON for storage.
+
+When the server or the renderer already has its own link form for a token,
+write it that way with `tokenLinks`:
+
+```dart
+const codec = MarkdownCodec(tokenLinks: [
+  MarkdownTokenLink(typeId: TypeIds.mention, scheme: 'acme-user:'),
+]);
+codec.encode(controller.richValue); // Hi [@Ann](acme-user:42)
+```
 
 ## Reacting to a picked suggestion
 

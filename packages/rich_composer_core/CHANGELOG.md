@@ -1,5 +1,9 @@
 ## Unreleased
 
+- `MarkdownCodec.tokenLinks` writes chosen token types as links with an
+  address of the app's own, such as `[@Ann](acme-user:42)`, and reads them
+  back as tokens (`MarkdownTokenLink`).
+
 - **Breaking:** `StandardTypes.code` excludes only `link`. It
   overlaps bold, italic, underline, strike and spoiler. A peer on 0.1.1 or
   older drops one of two such overlapping entities when it normalises.

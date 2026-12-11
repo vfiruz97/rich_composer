@@ -217,6 +217,77 @@ void main() {
     });
   });
 
+  group('token links', () {
+    const codec = MarkdownCodec(tokenLinks: [
+      MarkdownTokenLink(typeId: 'mention', scheme: 'acme-user:'),
+    ]);
+    Entity mention(int s, int e, String id, String display) =>
+        Entity('mention', s, e, {'id': id, 'display': display});
+
+    golden(
+      'a token is written with its own address',
+      RichValue('hi @Ann ok', [mention(3, 7, '42', '@Ann')]),
+      'hi [@Ann](acme-user:42) ok',
+      codec: codec,
+    );
+    golden(
+      'the label is escaped and the id encoded',
+      RichValue('@a_b*', [mention(0, 5, 'x y(1)', '@a_b*')]),
+      r'[@a\_b\*](acme-user:x%20y%281%29)',
+      codec: codec,
+    );
+    golden(
+      'a token inside bold',
+      RichValue('to @Ann now', [
+        Entity('bold', 0, 11),
+        mention(3, 7, '42', '@Ann'),
+      ]),
+      '**to [@Ann](acme-user:42) now**',
+      codec: codec,
+    );
+
+    test('a token without an id is written as its text', () {
+      final value = RichValue('@Ann', [
+        Entity('mention', 0, 4, {'display': '@Ann'}),
+      ]);
+      expect(codec.encode(value), '@Ann');
+    });
+
+    test('other links and other schemes are unchanged', () {
+      expect(
+        codec.decode('[a](https://x.dev) [b](other:1)'),
+        RichValue('a b', [
+          Entity('link', 0, 1, {'href': 'https://x.dev'}),
+          Entity('link', 2, 3, {'href': 'other:1'}),
+        ]),
+      );
+      expect(codec.decode('[@A](acme-user:)'), RichValue('[@A](acme-user:)'));
+    });
+
+    test('reads a link written by another program', () {
+      // Escapes the program wrote that the encoder would not.
+      expect(
+        codec.decode(r'ping [@Ann \(QA\)](acme-user:7) please'),
+        RichValue('ping @Ann (QA) please', [
+          mention(5, 14, '7', '@Ann (QA)'),
+        ]),
+      );
+    });
+
+    test('takes precedence over entity links for its type', () {
+      const both = MarkdownCodec(entityLinks: true, tokenLinks: [
+        MarkdownTokenLink(typeId: 'mention', scheme: 'acme-user:'),
+      ]);
+      final value = RichValue('@Ann #x', [
+        mention(0, 4, '42', '@Ann'),
+        Entity('hashtag', 5, 7, {'display': '#x'}),
+      ]);
+      final md = both.encode(value);
+      expect(md, startsWith('[@Ann](acme-user:42) [#x](entity:hashtag?'));
+      expect(both.decode(md), value);
+    });
+  });
+
   test('random values: text survives and the result is stable', () {
     final registry = StandardTypes.registry();
     const types = [
@@ -230,6 +301,9 @@ void main() {
     for (final c in const [
       MarkdownCodec(),
       MarkdownCodec(underscoreUnderline: true, entityLinks: true),
+      MarkdownCodec(tokenLinks: [
+        MarkdownTokenLink(typeId: 'mention', scheme: 'acme-user:'),
+      ]),
     ]) {
       for (var seed = 0; seed < 6000; seed++) {
         final r = Random(seed);
