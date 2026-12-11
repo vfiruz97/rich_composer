@@ -24,7 +24,10 @@ void paintEntityDecorations(
   final text = value.text;
   final fill = Paint();
   for (final entity in value.entities) {
-    final decoration = stylers.stylerOf(entity.type)?.decoration(entity, theme);
+    final decoration = theme.decorationOf(
+      entity,
+      stylers.stylerOf(entity.type),
+    );
     if (decoration == null) continue;
     final boxes = boxesFor(entity.start, entity.end);
     if (boxes.isEmpty) continue;

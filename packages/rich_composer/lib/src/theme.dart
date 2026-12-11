@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rich_composer_core/rich_composer_core.dart';
+
+import 'span_builder.dart';
 
 /// Colours and text styles used by the composer's default stylers.
 ///
@@ -28,6 +31,7 @@ class RichComposerTheme extends ThemeExtension<RichComposerTheme> {
     required this.quoteColor,
     this.tokenBackgroundColor,
     this.typeStyles = const {},
+    this.typeDecorations = const {},
   });
 
   /// The defaults derived from [theme].
@@ -89,6 +93,31 @@ class RichComposerTheme extends ThemeExtension<RichComposerTheme> {
   /// ```
   final Map<String, TextStyle> typeStyles;
 
+  /// Backgrounds that replace a type's own, keyed by type id: the panel,
+  /// bar, radius and padding of a quote or a code block, or the shape behind
+  /// inline monospace.
+  ///
+  /// In a field with no fill these are painted behind the text and may be
+  /// opaque. In a filled field they are painted over it, so use translucent
+  /// colours there.
+  ///
+  /// ```dart
+  /// typeDecorations: {
+  ///   TypeIds.quote: EntityDecoration.block(
+  ///     color: Color(0x14000000),
+  ///     barColor: Colors.black,
+  ///     barWidth: 2,
+  ///     hugContent: true,
+  ///   ),
+  /// }
+  /// ```
+  final Map<String, EntityDecoration> typeDecorations;
+
+  /// The background drawn behind [entity]: its entry in [typeDecorations],
+  /// otherwise what [styler] returns.
+  EntityDecoration? decorationOf(Entity entity, SpanStyler? styler) =>
+      typeDecorations[entity.type] ?? styler?.decoration(entity, this);
+
   @override
   RichComposerTheme copyWith({
     Color? accentColor,
@@ -100,6 +129,7 @@ class RichComposerTheme extends ThemeExtension<RichComposerTheme> {
     Color? quoteColor,
     Color? tokenBackgroundColor,
     Map<String, TextStyle>? typeStyles,
+    Map<String, EntityDecoration>? typeDecorations,
   }) => RichComposerTheme(
     accentColor: accentColor ?? this.accentColor,
     monospaceFontFamily: monospaceFontFamily ?? this.monospaceFontFamily,
@@ -112,6 +142,7 @@ class RichComposerTheme extends ThemeExtension<RichComposerTheme> {
     quoteColor: quoteColor ?? this.quoteColor,
     tokenBackgroundColor: tokenBackgroundColor ?? this.tokenBackgroundColor,
     typeStyles: typeStyles ?? this.typeStyles,
+    typeDecorations: typeDecorations ?? this.typeDecorations,
   );
 
   @override
@@ -154,7 +185,8 @@ class RichComposerTheme extends ThemeExtension<RichComposerTheme> {
         other.monospaceFontFamilyFallback,
         monospaceFontFamilyFallback,
       ) &&
-      mapEquals(other.typeStyles, typeStyles);
+      mapEquals(other.typeStyles, typeStyles) &&
+      mapEquals(other.typeDecorations, typeDecorations);
 
   @override
   int get hashCode => Object.hash(
@@ -164,5 +196,6 @@ class RichComposerTheme extends ThemeExtension<RichComposerTheme> {
     spoilerColor,
     inactiveSelectionColor,
     typeStyles.length,
+    typeDecorations.length,
   );
 }

@@ -6,6 +6,20 @@
   system text menu. `materialTheme` gives it the app's colours and font.
 - `RichComposer` has `onTap`, `autocorrect` and `enableSuggestions`, passed
   to its text field.
+- `RichComposerTheme.typeDecorations` replaces the background of any type:
+  the panel, bar, radius and padding of a quote or a code block, or the
+  shape behind monospace. With `typeStyles` every kind of formatting can be
+  restyled from the theme. `EntityDecoration` has value equality.
+- `RichComposer.suggestionsMaxWidth` and `suggestionsMaxHeight` size the
+  suggestion popup; `double.infinity` makes it as wide as the field.
+- In a field with no fill, `RichComposer` paints panels and backgrounds
+  behind the text, so a theme can give them opaque colours without hiding
+  the text. A filled field still has them painted over the text, in
+  translucent colours. `RichDecorations.paintBehindText` chooses the layer
+  for a field of your own.
+- `RichComposer` hides its hint while a block waits in the empty field, so
+  the hint does not look like the block's text. It is made transparent,
+  not removed, so the field keeps its height.
 
 - **Breaking:** monospace combines with bold, italic, underline,
   strikethrough and spoiler instead of excluding them. Their buttons work

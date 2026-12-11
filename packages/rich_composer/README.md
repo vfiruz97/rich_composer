@@ -287,6 +287,29 @@ ThemeData(
 )
 ```
 
+Each kind of formatting can be restyled on its own: `typeStyles` merges a
+text style over a type, and `typeDecorations` replaces the panel or shape
+behind it. Both apply in the field and in `RichMessage`. In a field with no
+fill the shapes are painted behind the text, so opaque colours are fine; in
+a filled field they are painted over it, so give translucent ones.
+
+```dart
+RichComposerTheme.fallback(theme).copyWith(
+  typeStyles: {
+    TypeIds.quote: const TextStyle(fontStyle: FontStyle.italic),
+    TypeIds.codeBlock: const TextStyle(fontSize: 13),
+  },
+  typeDecorations: {
+    TypeIds.quote: const EntityDecoration.block(
+      color: Color(0x14000000),
+      barColor: Colors.black,
+      barWidth: 2,
+      hugContent: true,
+    ),
+  },
+)
+```
+
 The caret is set with `cursorWidth`, `cursorHeight`, `cursorRadius` and
 `cursorColor`; it is 1.5 px wide by default.
 

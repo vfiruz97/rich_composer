@@ -163,6 +163,30 @@ void main() {
     expect(panel.bottom, closeTo(size.height, 0.5));
   });
 
+  testWidgets('follows the theme overrides for a type', (tester) async {
+    final base = ThemeData.light();
+    await pump(
+      tester,
+      RichValue('x', [Entity(TypeIds.codeBlock, 0, 1)]),
+      theme: base.copyWith(
+        extensions: [
+          RichComposerTheme.fallback(base).copyWith(
+            typeStyles: {TypeIds.codeBlock: const TextStyle(fontSize: 11)},
+            typeDecorations: {
+              TypeIds.codeBlock: const EntityDecoration.block(
+                color: Color(0x330000FF),
+                radius: 1,
+              ),
+            },
+          ),
+        ],
+      ),
+    );
+    expect(layer(tester), paints..rrect(color: const Color(0x330000FF)));
+    final span = built(tester).children!.cast<TextSpan>().single;
+    expect(span.style?.fontSize, 11);
+  });
+
   testWidgets('without padding the panel stays inside the widget', (
     tester,
   ) async {

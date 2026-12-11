@@ -97,6 +97,33 @@ void main() {
     expect(popup.width, 360);
   }, variant: desktop);
 
+  testWidgets('its size limits can be set on the composer', (tester) async {
+    final c = RichComposerController(features: [mentions()]);
+    addTearDown(c.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 600,
+              child: RichComposer(
+                controller: c,
+                autofocus: true,
+                suggestionsMaxWidth: double.infinity,
+                suggestionsMaxHeight: 60,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await type(tester, '@');
+    final popup = tester.getRect(find.byType(RichSuggestionList));
+    expect(popup.width, 600, reason: 'as wide as the field');
+    expect(popup.height, lessThanOrEqualTo(60));
+  }, variant: desktop);
+
   testWidgets('can be placed at the caret', (tester) async {
     await pump(tester, placement: SuggestionPlacement.atCaret);
     await type(tester, 'hello there @');

@@ -171,6 +171,30 @@ class EntityDecoration {
 
   /// Width of the bar.
   final double barWidth;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EntityDecoration &&
+      other.color == color &&
+      other.radius == radius &&
+      other.padding == padding &&
+      other.reserveSpace == reserveSpace &&
+      other.fullWidth == fullWidth &&
+      other.hugContent == hugContent &&
+      other.barColor == barColor &&
+      other.barWidth == barWidth;
+
+  @override
+  int get hashCode => Object.hash(
+    color,
+    radius,
+    padding,
+    reserveSpace,
+    fullWidth,
+    hugContent,
+    barColor,
+    barWidth,
+  );
 }
 
 /// Looks up how to render entity types. Implemented by the controller's
@@ -256,7 +280,7 @@ TextSpan buildRichSpan({
   final spacing = <int, double>{};
   if (!decorationFallback) {
     for (final e in entities) {
-      final decoration = stylers.stylerOf(e.type)!.decoration(e, theme);
+      final decoration = theme.decorationOf(e, stylers.stylerOf(e.type));
       if (decoration == null ||
           decoration.fullWidth ||
           !decoration.reserveSpace) {
@@ -302,7 +326,7 @@ TextSpan buildRichSpan({
         final styler = stylers.stylerOf(e.type)!;
         segment = styler.apply(segment, e, theme);
         if (decorationFallback) {
-          final decoration = styler.decoration(e, theme);
+          final decoration = theme.decorationOf(e, styler);
           if (decoration != null &&
               !decoration.fullWidth &&
               decoration.color != null) {

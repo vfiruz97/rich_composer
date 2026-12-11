@@ -71,6 +71,8 @@ class RichComposer extends StatefulWidget {
     this.contextMenuBuilder,
     this.suggestionsBuilder,
     this.suggestionPlacement = SuggestionPlacement.aboveField,
+    this.suggestionsMaxWidth = 360,
+    this.suggestionsMaxHeight = 240,
     this.enabled = true,
     this.readOnly = false,
     this.autofocus = false,
@@ -176,6 +178,13 @@ class RichComposer extends StatefulWidget {
   /// Where the suggestion popup goes.
   final SuggestionPlacement suggestionPlacement;
 
+  /// Largest width of the suggestion popup. Above the field it is as wide
+  /// as the field up to this; `double.infinity` makes it the field's width.
+  final double suggestionsMaxWidth;
+
+  /// Largest height of the suggestion popup, after which it scrolls.
+  final double suggestionsMaxHeight;
+
   /// Whether the field accepts input.
   final bool enabled;
 
@@ -247,6 +256,11 @@ class RichComposerState extends State<RichComposer> {
   StreamSubscription<RichChange>? _subscription;
   StreamSubscription<RichValue>? _submissions;
   SuggestionsController? _suggestions;
+  RichComposerController? _watched;
+
+  /// Whether a block waits in the empty field: the hint would sit inside
+  /// its panel as if it were the block's text.
+  bool _hideHint = false;
 
   FocusNode get _focusNode =>
       widget.focusNode ?? (_ownFocusNode ??= FocusNode());
@@ -284,10 +298,35 @@ class RichComposerState extends State<RichComposer> {
     );
     _suggestions?.dispose();
     _suggestions = SuggestionsController(controller);
+    _watched?.removeListener(_onValue);
+    _watched = controller..addListener(_onValue);
+    _hideHint = _blockWaitsInEmptyField;
+  }
+
+  bool get _blockWaitsInEmptyField =>
+      controller.text.isEmpty && controller.pendingBlocks.isNotEmpty;
+
+  void _onValue() {
+    final hide = _blockWaitsInEmptyField;
+    if (hide != _hideHint) setState(() => _hideHint = hide);
+  }
+
+  InputDecoration _hidingHint(InputDecoration decoration) {
+    if (!_hideHint) return decoration;
+    // Hidden, not removed, so the field keeps its height.
+    final hint = decoration.hint;
+    return hint != null
+        ? decoration.copyWith(hint: Opacity(opacity: 0, child: hint))
+        : decoration.copyWith(
+            hintStyle: (decoration.hintStyle ?? const TextStyle()).copyWith(
+              color: const Color(0x00000000),
+            ),
+          );
   }
 
   @override
   void dispose() {
+    _watched?.removeListener(_onValue);
     _subscription?.cancel();
     _submissions?.cancel();
     _suggestions?.dispose();
@@ -454,19 +493,30 @@ class RichComposerState extends State<RichComposer> {
       // Keep focus and the soft keyboard after sending.
       onEditingComplete: submitsFromKeyboard ? () {} : null,
       onSubmitted: submitsFromKeyboard ? (_) => submit() : null,
-      decoration:
-          widget.decoration ??
-          InputDecoration(
-            hintText: widget.placeholder,
-            // Room for the quote bar and block panels beside the text.
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 12,
+      decoration: _hidingHint(
+        widget.decoration ??
+            InputDecoration(
+              hintText: widget.placeholder,
+              // Room for the quote bar and block panels beside the text.
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 12,
+              ),
             ),
-          ),
+      ),
     );
 
-    final decorated = RichDecorations(controller: controller, child: field);
+    // Read below the bridge, which may supply the theme. Behind the text,
+    // opaque panel colours leave it readable; a fill would cover them.
+    final decorated = Builder(
+      builder: (context) => RichDecorations(
+        controller: controller,
+        paintBehindText:
+            !(widget.decoration?.filled ??
+                InputDecorationTheme.of(context).filled),
+        child: field,
+      ),
+    );
 
     Widget body = RichToolbarHost(
       controller: controller,
@@ -479,6 +529,8 @@ class RichComposerState extends State<RichComposer> {
         suggestions: _suggestions!,
         focusNode: _focusNode,
         placement: widget.suggestionPlacement,
+        maxWidth: widget.suggestionsMaxWidth,
+        maxHeight: widget.suggestionsMaxHeight,
         builder: widget.suggestionsBuilder,
         child: decorated,
       ),

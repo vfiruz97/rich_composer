@@ -161,8 +161,15 @@ the reason in a sentence or two.
 - **The toolbar appears one frame after the selection changes,** because it
   reads its position from the laid-out text.
 - **The toolbar does not appear when there are no items to show.**
-- **Decorations are painted over the text** in translucent colours, so they
-  show with filled input decorations.
+- **Decorations are painted behind the text when the field has no fill,**
+  so a theme may give opaque panel colours and the text stays readable.
+  Over a filled field they are painted over the text, since the fill would
+  cover them; colours must then be translucent. `RichComposer` reads the
+  fill from its `InputDecoration` or the input decoration theme;
+  `RichDecorations` paints over unless `paintBehindText` is set.
+- **The hint is hidden while a block waits in the empty field.** Drawn in
+  the block's panel it reads as the block's text. It is made transparent
+  rather than removed, so the field does not change height.
 - **`RichComposer`'s default decoration has 12 px of content padding,** so
   the quote bar has room. With no horizontal padding the panel stays inside
   the field and the bar overlaps the first pixels of text.
@@ -174,6 +181,9 @@ the reason in a sentence or two.
   not contain. The room is made only when the decorations are painted
   (`RichDecorations`, `RichMessage`); the plain-background fallback has
   none. Checked for left-to-right text only.
+- **A theme decoration replaces the type's own whole,** not field by
+  field, so what the app writes is what is drawn. Text styles merge, as
+  `typeStyles` always did.
 - **The caret is 1.5 px wide by default,** thinner than the text field's 2.
 - **`RichMessage` takes its horizontal padding itself,** 12 px by default,
   for the same reason the composer does: panels and the quote bar are drawn

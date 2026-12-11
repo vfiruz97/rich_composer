@@ -75,6 +75,9 @@ Checklist:
       `backgroundColor`. Set `reserveSpace` when the shape would touch
       the neighbouring text. The same styler draws the type in
       `RichMessage`; test it there too.
+- [ ] Code that draws a decoration reads it with
+      `theme.decorationOf(entity, styler)`, never `styler.decoration`
+      directly, so `RichComposerTheme.typeDecorations` can replace it.
 - [ ] Anything drawn in an overlay that is not an `OverlayPortal` below
       the composer (the system text menu is one) is wrapped in
       `MaterialUiBridge`, or it breaks in apps on Flutter's own Material.

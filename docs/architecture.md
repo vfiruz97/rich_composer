@@ -153,8 +153,9 @@ the code that changes them clears the cache.
 Text styles cannot round a corner or span the field's width, so backgrounds
 are separate. A styler may return an `EntityDecoration`; `RichDecorations`
 wraps the field and paints those shapes, reading rectangles from
-`RenderEditable.getBoxesForSelection` during paint. It paints *over* the
-field in translucent colours so it works with filled input decorations.
+`RenderEditable.getBoxesForSelection` during paint. It paints behind the
+text when the field has no fill, so opaque colours work, and over it in a
+filled field, where colours must be translucent.
 Without that layer the span builder falls back to a plain text background.
 
 An inline decoration with `reserveSpace` gets room of its own. The span

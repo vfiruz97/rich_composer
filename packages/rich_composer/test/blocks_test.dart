@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rich_composer/rich_composer.dart';
@@ -285,6 +286,7 @@ void main() {
       RichValue value, {
       bool composer = true,
       ThemeData? theme,
+      InputDecoration? decoration,
     }) async {
       final c = make(value: value);
       addTearDown(c.dispose);
@@ -295,7 +297,7 @@ void main() {
             body: Padding(
               padding: const EdgeInsets.all(40),
               child: composer
-                  ? RichComposer(controller: c)
+                  ? RichComposer(controller: c, decoration: decoration)
                   : TextField(controller: c, maxLines: null),
             ),
           ),
@@ -542,6 +544,107 @@ void main() {
       expect(shape!.right, field.left + code.first.left + 4 * glyph + 3);
     });
 
+    testWidgets('a theme can restyle a block: its text and its panel', (
+      tester,
+    ) async {
+      final base = ThemeData.light();
+      const decoration = EntityDecoration.block(
+        color: Color(0x2200AA00),
+        barColor: Color(0xFF00AA00),
+        barWidth: 5,
+        radius: 2,
+      );
+      await pump(
+        tester,
+        RichValue('a\nquoted\nb', [quote(2, 8)]),
+        theme: base.copyWith(
+          extensions: [
+            RichComposerTheme.fallback(base).copyWith(
+              typeStyles: {
+                TypeIds.quote: const TextStyle(
+                  fontStyle: FontStyle.italic,
+                  color: Color(0xFF555555),
+                ),
+              },
+              typeDecorations: {TypeIds.quote: decoration},
+            ),
+          ],
+        ),
+      );
+      final quoted = spans(tester)[1];
+      expect(quoted.text, 'quoted');
+      expect(quoted.style?.fontStyle, FontStyle.italic);
+      expect(quoted.style?.color, const Color(0xFF555555));
+
+      RRect? panel;
+      Rect? bar;
+      expect(
+        layer(tester),
+        paints..everything((method, arguments) {
+          if (method == #drawRRect) panel = arguments[0] as RRect;
+          if (method == #drawRect) bar = arguments[0] as Rect;
+          return true;
+        }),
+      );
+      expect(layer(tester), paints..rrect(color: const Color(0x2200AA00)));
+      expect(panel!.tlRadiusX, 2);
+      expect(bar!.width, 5);
+      // Not hugging its text: the override replaces the whole decoration.
+      expect(panel!.right, fieldRect(tester).right + 8);
+    });
+
+    group('an opaque panel', () {
+      final base = ThemeData.light();
+      final theme = base.copyWith(
+        extensions: [
+          RichComposerTheme.fallback(base).copyWith(
+            typeDecorations: {
+              TypeIds.quote: const EntityDecoration.block(
+                color: Color(0xFFEDEBF3),
+              ),
+            },
+          ),
+        ],
+      );
+      final value = RichValue('a\nquoted\nb', [quote(2, 8)]);
+
+      testWidgets('is drawn behind the text of a field with no fill', (
+        tester,
+      ) async {
+        await pump(tester, value, theme: theme);
+        final paint = layer(tester) as RenderCustomPaint;
+        expect(paint.painter, isNotNull);
+        expect(paint.foregroundPainter, isNull);
+        // The panel first, then the text over it.
+        expect(
+          paint,
+          paints
+            ..rrect(color: const Color(0xFFEDEBF3))
+            ..paragraph(),
+        );
+      });
+
+      testWidgets('is drawn over a filled field, which would cover it', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          value,
+          theme: theme,
+          decoration: const InputDecoration(filled: true),
+        );
+        final paint = layer(tester) as RenderCustomPaint;
+        expect(paint.painter, isNull);
+        expect(paint.foregroundPainter, isNotNull);
+        expect(
+          paint,
+          paints
+            ..paragraph()
+            ..rrect(color: const Color(0xFFEDEBF3)),
+        );
+      });
+    });
+
     testWidgets('a new empty line of a code block is inside its panel', (
       tester,
     ) async {
@@ -582,6 +685,33 @@ void main() {
       );
       expect(panel().bottom, greaterThan(field.top + caret.center.dy));
       expect(panel().bottom, lessThanOrEqualTo(field.bottom + 0.5));
+    });
+
+    testWidgets('the hint is hidden while a block waits in the empty field', (
+      tester,
+    ) async {
+      final c = await pump(
+        tester,
+        RichValue(''),
+        decoration: const InputDecoration(hintText: 'Message'),
+      );
+      Color? hintColor() =>
+          tester.widget<Text>(find.text('Message')).style?.color;
+      c.selection = const TextSelection.collapsed(offset: 0);
+      await tester.pump();
+      expect(hintColor()?.a, isNot(0));
+
+      c.toggle(TypeIds.quote);
+      await tester.pump();
+      expect(c.pendingBlocks.keys, [TypeIds.quote]);
+      expect(hintColor()?.a, 0);
+      // Same height: hidden, not removed.
+      expect(find.text('Message'), findsOneWidget);
+
+      c.toggle(TypeIds.quote);
+      await tester.pump();
+      expect(c.pendingBlocks, isEmpty);
+      expect(hintColor()?.a, isNot(0));
     });
 
     testWidgets('a block toggled on an empty line shows its panel at once', (

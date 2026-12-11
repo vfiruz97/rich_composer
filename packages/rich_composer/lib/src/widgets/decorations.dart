@@ -22,14 +22,17 @@ import 'editable_geometry.dart';
 /// );
 /// ```
 ///
-/// The shapes are drawn over the field with translucent colours, so they
-/// show with any [InputDecoration], filled or not.
+/// By default the shapes are drawn over the field, so they show on a filled
+/// [InputDecoration]; give them translucent colours then, or they hide the
+/// text. With [paintBehindText] they are drawn behind the text, which suits
+/// a field with no fill and lets opaque colours be used.
 class RichDecorations extends StatefulWidget {
   /// Creates the layer.
   const RichDecorations({
     super.key,
     required this.controller,
     required this.child,
+    this.paintBehindText = false,
   });
 
   /// The controller of the field in [child].
@@ -37,6 +40,12 @@ class RichDecorations extends StatefulWidget {
 
   /// The subtree that contains the text field.
   final Widget child;
+
+  /// Whether the shapes are drawn behind [child] instead of over it.
+  ///
+  /// Behind, a filled field's background would cover them. `RichComposer`
+  /// sets this when its field has no fill.
+  final bool paintBehindText;
 
   @override
   State<RichDecorations> createState() => _RichDecorationsState();
@@ -70,6 +79,13 @@ class _RichDecorationsState extends State<RichDecorations> {
 
   @override
   Widget build(BuildContext context) {
+    final painter = _DecorationPainter(
+      controller: widget.controller,
+      theme: RichComposerTheme.of(context),
+      direction: Directionality.of(context),
+      paintKey: _paintKey,
+      repaint: Listenable.merge([widget.controller, _scrolled]),
+    );
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
         _scrolled.value++;
@@ -77,13 +93,8 @@ class _RichDecorationsState extends State<RichDecorations> {
       },
       child: CustomPaint(
         key: _paintKey,
-        foregroundPainter: _DecorationPainter(
-          controller: widget.controller,
-          theme: RichComposerTheme.of(context),
-          direction: Directionality.of(context),
-          paintKey: _paintKey,
-          repaint: Listenable.merge([widget.controller, _scrolled]),
-        ),
+        painter: widget.paintBehindText ? painter : null,
+        foregroundPainter: widget.paintBehindText ? null : painter,
         child: widget.child,
       ),
     );
@@ -171,9 +182,10 @@ class _DecorationPainter extends CustomPainter {
     final (top, bottom) = _lineAt(editable, caret);
     final registry = controller.registry;
     for (final entry in pending.entries) {
-      final decoration = registry
-          .stylerOf(entry.key)
-          ?.decoration(Entity(entry.key, caret, caret, entry.value), theme);
+      final decoration = theme.decorationOf(
+        Entity(entry.key, caret, caret, entry.value),
+        registry.stylerOf(entry.key),
+      );
       if (decoration == null || !decoration.fullWidth) continue;
       paintBlockDecoration(
         canvas,
