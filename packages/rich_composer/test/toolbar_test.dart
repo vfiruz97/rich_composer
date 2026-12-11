@@ -199,13 +199,24 @@ void main() {
 
       await select(tester, c, 12, 16);
       expect(stateOf(tester, 'Monospace'), StyleState.on);
-      expect(stateOf(tester, 'Bold'), StyleState.disabled);
+      expect(stateOf(tester, 'Bold'), StyleState.off);
       expect(stateOf(tester, 'Link'), StyleState.disabled);
 
       // A disabled button stays visible and does nothing.
-      await tester.tap(button('Bold'));
+      await tester.tap(button('Link'));
       await tester.pump();
       expect(c.entities, [bold(0, 5), Entity(TypeIds.code, 12, 16)]);
+
+      // Bold combines with monospace.
+      await tester.tap(button('Bold'));
+      await tester.pump();
+      expect(c.entities, [
+        bold(0, 5),
+        bold(12, 16),
+        Entity(TypeIds.code, 12, 16),
+      ]);
+      expect(stateOf(tester, 'Bold'), StyleState.on);
+      expect(stateOf(tester, 'Monospace'), StyleState.on);
     }, variant: desktop);
 
     testWidgets(
@@ -239,7 +250,7 @@ void main() {
       variant: desktop,
     );
 
-    testWidgets('monospace clears the other styles', (tester) async {
+    testWidgets('monospace keeps the other styles', (tester) async {
       final c = await pumpComposer(
         tester,
         value: RichValue('hello', [bold(0, 5), Entity(TypeIds.italic, 0, 5)]),
@@ -247,7 +258,11 @@ void main() {
       await select(tester, c, 0, 5);
       await tester.tap(button('Monospace'));
       await tester.pump();
-      expect(c.entities, [Entity(TypeIds.code, 0, 5)]);
+      expect(c.entities, [
+        bold(0, 5),
+        Entity(TypeIds.code, 0, 5),
+        Entity(TypeIds.italic, 0, 5),
+      ]);
     }, variant: desktop);
 
     testWidgets('clear formatting removes every style and keeps the toolbar', (

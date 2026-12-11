@@ -68,11 +68,13 @@ abstract final class StandardTypes {
   /// Text hidden until revealed.
   static const spoiler = EntityType.style('spoiler');
 
-  /// Inline monospace. Excludes every other style.
+  /// Inline monospace. Combines with the other styles except [link], and
+  /// its text is literal: typing rules leave it alone.
   static const code = EntityType.style(
     'code',
-    excludes: {EntityType.anyStyle},
+    excludes: {'link'},
     singleLine: true,
+    literal: true,
   );
 
   /// A link with an `href`. Typing at its edges does not extend it.

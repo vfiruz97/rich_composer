@@ -75,15 +75,24 @@ void main() {
   });
 
   group('invariant 4: exclusions', () {
-    test('applying code over bold leaves only code there', () {
+    test('applying code over a link leaves only code there', () {
       final v = applyEntity(
-          RichValue('abcdefgh', [bold(0, 4)]), code(2, 6), registry);
-      expect(v.entities, [bold(0, 2), code(2, 6)]);
+          RichValue('abcdefgh', [link(0, 4)]), code(2, 6), registry);
+      expect(v.entities, [link(0, 2), code(2, 6)]);
     });
     test('the newer style wins over older code', () {
       final v = applyEntity(
-          RichValue('abcdefgh', [code(2, 6)]), bold(0, 4), registry);
-      expect(v.entities, [bold(0, 4), code(4, 6)]);
+          RichValue('abcdefgh', [code(2, 6)]), link(0, 4), registry);
+      expect(v.entities, [link(0, 4), code(4, 6)]);
+    });
+    test('code and the plain styles overlap freely', () {
+      final v = applyEntity(
+          RichValue('abcdefgh', [bold(0, 4)]), code(2, 6), registry);
+      expect(v.entities, [bold(0, 4), code(2, 6)]);
+      final w = applyEntity(RichValue('abcdefgh', [code(2, 6)]),
+          Entity('italic', 0, 8), registry);
+      expect(w.entities, [Entity('italic', 0, 8), code(2, 6)]);
+      expect(checkInvariants(w, registry), isEmpty);
     });
     test('a style is split around a token that excludes it', () {
       final m = mention(2, 6, '@Ann');
@@ -151,8 +160,11 @@ void main() {
         checkInvariants(RichValue('abcd', [bold(0, 2), bold(2, 4)]), registry),
         hasLength(1));
     expect(
-        checkInvariants(RichValue('abcd', [bold(0, 3), code(2, 4)]), registry),
+        checkInvariants(RichValue('abcd', [link(0, 3), code(2, 4)]), registry),
         hasLength(1));
+    expect(
+        checkInvariants(RichValue('abcd', [bold(0, 3), code(2, 4)]), registry),
+        isEmpty);
     expect(
         checkInvariants(RichValue('@Anx', [mention(0, 4, '@Ann')]), registry),
         hasLength(1));

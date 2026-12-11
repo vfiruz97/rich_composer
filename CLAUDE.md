@@ -3,8 +3,8 @@
 ## Claude Code
 
 - Recipes for recurring jobs are skills under `.claude/skills/`:
-  `verify`, `add-feature`, `add-codec`, `visual-check` and `release`. Use
-  the matching one instead of improvising.
+  `verify`, `add-feature`, `add-codec`, `visual-check`, `release` and
+  `integrate-app`. Use the matching one instead of improvising.
 - Work on `develop` or a branch cut from it. Never commit to `main`.
 - Commit only when asked. Push only when asked. Never run
   `pub publish` without `--dry-run`.

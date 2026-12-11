@@ -97,6 +97,33 @@ void main() {
     expect(popup.width, 360);
   }, variant: desktop);
 
+  testWidgets('its size limits can be set on the composer', (tester) async {
+    final c = RichComposerController(features: [mentions()]);
+    addTearDown(c.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 600,
+              child: RichComposer(
+                controller: c,
+                autofocus: true,
+                suggestionsMaxWidth: double.infinity,
+                suggestionsMaxHeight: 60,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await type(tester, '@');
+    final popup = tester.getRect(find.byType(RichSuggestionList));
+    expect(popup.width, 600, reason: 'as wide as the field');
+    expect(popup.height, lessThanOrEqualTo(60));
+  }, variant: desktop);
+
   testWidgets('can be placed at the caret', (tester) async {
     await pump(tester, placement: SuggestionPlacement.atCaret);
     await type(tester, 'hello there @');
@@ -274,6 +301,151 @@ void main() {
     await tester.pump();
     expect(c.text, '😄');
     expect(c.entities, isEmpty);
+  }, variant: desktop);
+
+  testWidgets('left and right move the highlight in a strip', (tester) async {
+    final c = await pump(
+      tester,
+      features: [
+        EmojiFeature<String>(
+          search: (q) => ['😀', '😄', '😁'],
+          toText: (e) => e,
+          itemBuilder: (context, e, highlighted) =>
+              Text(highlighted ? '[$e]' : e),
+        ),
+      ],
+    );
+    await type(tester, ':sm');
+    expect(find.text('[😀]'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(find.text('[😄]'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
+    expect(find.text('[😁]'), findsOneWidget, reason: 'wraps around');
+    expect(
+      c.selection,
+      const TextSelection.collapsed(offset: 3),
+      reason: 'the caret stays in the query',
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(c.text, '😁');
+  }, variant: desktop);
+
+  testWidgets('left and right still move the caret beside a list', (
+    tester,
+  ) async {
+    final c = await pump(tester);
+    await type(tester, 'hi @an');
+    expect(find.byType(RichSuggestionList), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
+    expect(c.selection, const TextSelection.collapsed(offset: 5));
+  }, variant: desktop);
+
+  testWidgets('a pick can show a second level before inserting', (
+    tester,
+  ) async {
+    const tones = {
+      '👍': ['👍🏻', '👍🏿'],
+    };
+    final picked = <String>[];
+    final c = await pump(
+      tester,
+      features: [
+        EmojiFeature<String>(
+          search: (q) => ['👍', '🎉'],
+          toText: (e) => e,
+          onPick: (e, query) {
+            picked.add('$e:$query');
+            final next = tones[e];
+            return next == null ? null : ShowSuggestions(next);
+          },
+        ),
+      ],
+    );
+    await type(tester, 'ok :th');
+    await tester.tap(find.text('👍'));
+    await tester.pump();
+    await tester.pump();
+    // Nothing is inserted yet; the strip shows the variants instead.
+    expect(c.text, 'ok :th');
+    expect(find.text('🎉'), findsNothing);
+    expect(find.text('👍🏻'), findsOneWidget);
+    expect(find.text('👍🏿'), findsOneWidget);
+
+    // The keyboard drives the second level like the first.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump();
+    expect(c.text, 'ok 👍🏿');
+    expect(picked, ['👍:th', '👍🏿:th']);
+    expect(find.byType(RichSuggestionList), findsNothing);
+  }, variant: desktop);
+
+  testWidgets('typing on replaces the second level with a new search', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      features: [
+        EmojiFeature<String>(
+          search: (q) => q.length > 2 ? ['🎉'] : ['👍'],
+          toText: (e) => e,
+          onPick: (e, query) =>
+              e == '👍' ? const ShowSuggestions(['👍🏻']) : null,
+        ),
+      ],
+    );
+    await type(tester, ':th');
+    await tester.tap(find.text('👍'));
+    await tester.pump();
+    expect(find.text('👍🏻'), findsOneWidget);
+    await type(tester, ':thu');
+    expect(find.text('👍🏻'), findsNothing);
+    expect(find.text('🎉'), findsOneWidget);
+  }, variant: desktop);
+
+  testWidgets('a pick can close the popup and leave the rest to the app', (
+    tester,
+  ) async {
+    var remove = true;
+    final opened = <String>[];
+    final c = await pump(
+      tester,
+      features: [
+        EmojiFeature<String>(
+          search: (q) => ['animals', 'food'],
+          toText: (e) => e,
+          onPick: (group, query) {
+            opened.add(group);
+            return CloseSuggestions(removeText: remove);
+          },
+        ),
+      ],
+    );
+    await type(tester, 'a :an');
+    await tester.tap(find.text('animals'));
+    await tester.pump();
+    await tester.pump();
+    expect(opened, ['animals']);
+    expect(c.text, 'a ', reason: 'the shortcode is removed');
+    expect(find.byType(RichSuggestionList), findsNothing);
+
+    remove = false;
+    await type(tester, 'a :fo');
+    await tester.tap(find.text('food'));
+    await tester.pump();
+    await tester.pump();
+    expect(opened, ['animals', 'food']);
+    expect(c.text, 'a :fo', reason: 'the shortcode stays as typed');
+    expect(find.byType(RichSuggestionList), findsNothing);
+    // What the app's own picker would do next.
+    c.insertText('🐈');
+    expect(c.text, 'a :fo🐈');
   }, variant: desktop);
 
   testWidgets('the popup can be replaced', (tester) async {

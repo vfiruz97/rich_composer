@@ -148,6 +148,33 @@ void main() {
     expect(plain.richValue, RichValue('hi @Ann', [bold(0, 2)]));
   });
 
+  test('a pasted Markdown message becomes blocks and styles', () async {
+    clipboard.text = '||hidden||\n`mono`\n\n> quoted\n\n```\ncode block\n```';
+    final c = RichComposerController(
+      parseMarkdownOnPaste: true,
+      features: [
+        ...ComposerFeature.defaults,
+        const QuoteFeature(),
+        const CodeBlockFeature(),
+      ],
+    );
+    await c.paste();
+    expect(
+      c.richValue,
+      RichValue('hidden\nmono\n\nquoted\n\ncode block', [
+        Entity(TypeIds.spoiler, 0, 6),
+        Entity(TypeIds.code, 7, 11),
+        Entity(TypeIds.quote, 13, 19),
+        Entity(TypeIds.codeBlock, 21, 31),
+      ]),
+    );
+
+    // Without the option the same text arrives as typed.
+    final plain = RichComposerController();
+    await plain.paste();
+    expect(plain.richValue, RichValue(clipboard.text!));
+  });
+
   test('a paste into monospace is always plain', () async {
     final a = source();
     a.selection = const TextSelection(baseOffset: 0, extentOffset: 3);
