@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.0
 
 - `MarkdownCodec.tokenLinks` writes chosen token types as links with an
   address of the app's own, such as `[@Ann](acme-user:42)`, and reads them

@@ -1,4 +1,4 @@
-## Unreleased
+## 0.2.0
 
 - `RichComposer` works in an app that builds its screens with Flutter's own
   Material library. It supplies the `material_ui` `Material` and
