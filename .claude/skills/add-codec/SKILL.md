@@ -18,6 +18,9 @@ They turn a `RichValue` into an external form and back.
 - Decide and document whether the codec is **lossless**. Lossless means
   `decode(encode(v)) == v` for every valid value, including app-defined
   type ids the codec has never heard of.
+- Where an app needs its own syntax for a type, make it an option the app
+  passes in, as `MarkdownCodec.tokenLinks` does, never a type id inside the
+  codec.
 - A codec may take an `EntityRegistry` to tell tokens and blocks apart. It
   defaults to the standard types. It must not hard-code behaviour for ids
   outside the format's own syntax table.
@@ -36,6 +39,11 @@ External formats nest; entities overlap. Follow the existing codecs:
 4. An entity that had to be closed and reopened must come back as **one**
    entity. HTML marks the pieces (`data-c`); Markdown joins touching ranges
    on decode.
+5. Where the format has a construct whose content is not parsed (a
+   Markdown code span), anything that overlaps it must be written outside
+   it. A style over only part of it splits it into pieces, which must read
+   back as one range. Types with `EntityType.literal` are the ones whose
+   content a reader takes as typed.
 
 ## Tests (all three are required)
 
@@ -44,7 +52,8 @@ Put them in `packages/rich_composer_core/test/<name>_codec_test.dart`.
 1. **Golden strings.** One case per construct, each asserting the exact
    output *and* that it decodes back. Include: plain text with every
    special character, each type, nested, partly overlapping, a token, a
-   block, and a style crossing a block boundary.
+   block, a style crossing a block boundary, and a style over all and over
+   part of inline code.
 2. **Lenient reading.** Unclosed, stray and unknown input does not throw.
 3. **Randomised.** Reuse `randomValue` from `property_test.dart` with an
    alphabet full of your format's syntax characters, over thousands of

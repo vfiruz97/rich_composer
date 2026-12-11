@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rich_composer/rich_composer.dart';
@@ -285,6 +286,7 @@ void main() {
       RichValue value, {
       bool composer = true,
       ThemeData? theme,
+      InputDecoration? decoration,
     }) async {
       final c = make(value: value);
       addTearDown(c.dispose);
@@ -295,7 +297,7 @@ void main() {
             body: Padding(
               padding: const EdgeInsets.all(40),
               child: composer
-                  ? RichComposer(controller: c)
+                  ? RichComposer(controller: c, decoration: decoration)
                   : TextField(controller: c, maxLines: null),
             ),
           ),
@@ -496,6 +498,299 @@ void main() {
         paints
           ..rrect()
           ..rect(),
+      );
+    });
+
+    testWidgets('monospace has room of its own beside the text', (
+      tester,
+    ) async {
+      await pump(tester, RichValue('ab-code-cd', [Entity(TypeIds.code, 3, 7)]));
+      final field = fieldRect(tester);
+      final state = tester.state<EditableTextState>(find.byType(EditableText));
+      List<TextBox> boxes(int from, int to) =>
+          state.renderEditable.getBoxesForSelection(
+            TextSelection(baseOffset: from, extentOffset: to),
+          );
+      // The characters at the two edges are widened; no character is added.
+      expect(state.renderEditable.text!.toPlainText(), 'ab-code-cd');
+      final painted = spans(tester);
+      expect(painted.map((s) => s.text), ['ab', '-', 'cod', 'e', '-cd']);
+      // On top of whatever letter spacing the field's own style has.
+      final base = state.renderEditable.text!.style?.letterSpacing ?? 0;
+      expect(painted[1].style?.letterSpacing, base + 3);
+      expect(painted[3].style?.letterSpacing, base + 3);
+      expect(painted[2].style?.letterSpacing ?? base, base);
+
+      final before = boxes(2, 3).single;
+      final code = boxes(3, 7);
+      final after = boxes(7, 8).single;
+      final glyph = boxes(0, 1).single.toRect().width;
+      expect(before.toRect().width, glyph + 3);
+      expect(code.last.right - code.first.left, 4 * glyph + 3);
+
+      RRect? shape;
+      expect(
+        layer(tester),
+        paints..everything((method, arguments) {
+          if (method == #drawRRect) shape = arguments[0] as RRect;
+          return true;
+        }),
+      );
+      // The shape starts where the character before ends and ends where
+      // the character after starts, with 3 px clear of its own text.
+      expect(shape!.left, field.left + code.first.left - 3);
+      expect(shape!.left, field.left + before.left + glyph);
+      expect(shape!.right, field.left + after.left);
+      expect(shape!.right, field.left + code.first.left + 4 * glyph + 3);
+    });
+
+    testWidgets('a theme can restyle a block: its text and its panel', (
+      tester,
+    ) async {
+      final base = ThemeData.light();
+      const decoration = EntityDecoration.block(
+        color: Color(0x2200AA00),
+        barColor: Color(0xFF00AA00),
+        barWidth: 5,
+        radius: 2,
+      );
+      await pump(
+        tester,
+        RichValue('a\nquoted\nb', [quote(2, 8)]),
+        theme: base.copyWith(
+          extensions: [
+            RichComposerTheme.fallback(base).copyWith(
+              typeStyles: {
+                TypeIds.quote: const TextStyle(
+                  fontStyle: FontStyle.italic,
+                  color: Color(0xFF555555),
+                ),
+              },
+              typeDecorations: {TypeIds.quote: decoration},
+            ),
+          ],
+        ),
+      );
+      final quoted = spans(tester)[1];
+      expect(quoted.text, 'quoted');
+      expect(quoted.style?.fontStyle, FontStyle.italic);
+      expect(quoted.style?.color, const Color(0xFF555555));
+
+      RRect? panel;
+      Rect? bar;
+      expect(
+        layer(tester),
+        paints..everything((method, arguments) {
+          if (method == #drawRRect) panel = arguments[0] as RRect;
+          if (method == #drawRect) bar = arguments[0] as Rect;
+          return true;
+        }),
+      );
+      expect(layer(tester), paints..rrect(color: const Color(0x2200AA00)));
+      expect(panel!.tlRadiusX, 2);
+      expect(bar!.width, 5);
+      // Not hugging its text: the override replaces the whole decoration.
+      expect(panel!.right, fieldRect(tester).right + 8);
+    });
+
+    group('an opaque panel', () {
+      final base = ThemeData.light();
+      final theme = base.copyWith(
+        extensions: [
+          RichComposerTheme.fallback(base).copyWith(
+            typeDecorations: {
+              TypeIds.quote: const EntityDecoration.block(
+                color: Color(0xFFEDEBF3),
+              ),
+            },
+          ),
+        ],
+      );
+      final value = RichValue('a\nquoted\nb', [quote(2, 8)]);
+
+      testWidgets('is drawn behind the text of a field with no fill', (
+        tester,
+      ) async {
+        await pump(tester, value, theme: theme);
+        final paint = layer(tester) as RenderCustomPaint;
+        expect(paint.painter, isNotNull);
+        expect(paint.foregroundPainter, isNull);
+        // The panel first, then the text over it.
+        expect(
+          paint,
+          paints
+            ..rrect(color: const Color(0xFFEDEBF3))
+            ..paragraph(),
+        );
+      });
+
+      testWidgets('is drawn over a filled field, which would cover it', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          value,
+          theme: theme,
+          decoration: const InputDecoration(filled: true),
+        );
+        final paint = layer(tester) as RenderCustomPaint;
+        expect(paint.painter, isNull);
+        expect(paint.foregroundPainter, isNotNull);
+        expect(
+          paint,
+          paints
+            ..paragraph()
+            ..rrect(color: const Color(0xFFEDEBF3)),
+        );
+      });
+    });
+
+    testWidgets('a new empty line of a code block is inside its panel', (
+      tester,
+    ) async {
+      final c = await pump(
+        tester,
+        RichValue('code', [Entity(TypeIds.codeBlock, 0, 4)]),
+      );
+      RRect panel() {
+        RRect? found;
+        expect(
+          layer(tester),
+          paints..everything((method, arguments) {
+            if (method == #drawRRect) found = arguments[0] as RRect;
+            return true;
+          }),
+        );
+        return found!;
+      }
+
+      final oneLine = panel().height;
+      c.value = const TextEditingValue(
+        text: 'code\n',
+        selection: TextSelection.collapsed(offset: 5),
+      );
+      await tester.pump();
+      expect(c.entities, [Entity(TypeIds.codeBlock, 0, 5)]);
+      final field = fieldRect(tester);
+      final state = tester.state<EditableTextState>(find.byType(EditableText));
+      final caret = state.renderEditable.getLocalRectForCaret(
+        const TextPosition(offset: 5),
+      );
+      // One more line, down past the caret and still inside the field. An
+      // empty line takes its height from the field's own font, so it need
+      // not be exactly as tall as a line of code.
+      expect(
+        panel().height,
+        oneLine + state.renderEditable.preferredLineHeight,
+      );
+      expect(panel().bottom, greaterThan(field.top + caret.center.dy));
+      expect(panel().bottom, lessThanOrEqualTo(field.bottom + 0.5));
+    });
+
+    testWidgets('the hint is hidden while a block waits in the empty field', (
+      tester,
+    ) async {
+      final c = await pump(
+        tester,
+        RichValue(''),
+        decoration: const InputDecoration(hintText: 'Message'),
+      );
+      Color? hintColor() =>
+          tester.widget<Text>(find.text('Message')).style?.color;
+      c.selection = const TextSelection.collapsed(offset: 0);
+      await tester.pump();
+      expect(hintColor()?.a, isNot(0));
+
+      c.toggle(TypeIds.quote);
+      await tester.pump();
+      expect(c.pendingBlocks.keys, [TypeIds.quote]);
+      expect(hintColor()?.a, 0);
+      // Same height: hidden, not removed.
+      expect(find.text('Message'), findsOneWidget);
+
+      c.toggle(TypeIds.quote);
+      await tester.pump();
+      expect(c.pendingBlocks, isEmpty);
+      expect(hintColor()?.a, isNot(0));
+    });
+
+    testWidgets('a block toggled on an empty line shows its panel at once', (
+      tester,
+    ) async {
+      final c = await pump(tester, RichValue('a\n'));
+      c.selection = const TextSelection.collapsed(offset: 2);
+      await tester.pump();
+      expect(layer(tester), isNot(paints..rrect()));
+
+      c.toggle(TypeIds.codeBlock);
+      await tester.pump();
+      expect(c.entities, isEmpty);
+      final field = fieldRect(tester);
+      final state = tester.state<EditableTextState>(find.byType(EditableText));
+      final caret = state.renderEditable.getLocalRectForCaret(
+        const TextPosition(offset: 2),
+      );
+      RRect? panel;
+      expect(
+        layer(tester),
+        paints..everything((method, arguments) {
+          if (method == #drawRRect) panel = arguments[0] as RRect;
+          return true;
+        }),
+      );
+      expect(panel, isNotNull);
+      expect(panel!.left, field.left - 8);
+      expect(panel!.right, field.right + 8);
+      // On the caret's line, the second one, and one line tall.
+      expect(panel!.top, lessThanOrEqualTo(field.top + caret.top));
+      expect(panel!.bottom, greaterThanOrEqualTo(field.top + caret.bottom));
+      expect(panel!.top, greaterThan(field.top + field.height / 2 - 2));
+      expect(panel!.height, state.renderEditable.preferredLineHeight);
+
+      // Moving away drops the waiting block and its panel.
+      c.selection = const TextSelection.collapsed(offset: 0);
+      await tester.pump();
+      expect(layer(tester), isNot(paints..rrect()));
+    });
+
+    testWidgets('a quote waiting on an empty line shows its bar', (
+      tester,
+    ) async {
+      final c = await pump(tester, RichValue(''));
+      c.selection = const TextSelection.collapsed(offset: 0);
+      c.toggle(TypeIds.quote);
+      await tester.pump();
+      expect(
+        layer(tester),
+        paints
+          ..rrect()
+          ..rect(),
+      );
+    });
+
+    testWidgets('a typed fence and a line break show the code panel', (
+      tester,
+    ) async {
+      final c = await pump(tester, RichValue(''));
+      await tester.showKeyboard(find.byType(TextField));
+      for (final text in ['`', '``', '```', '```\n']) {
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          ),
+        );
+      }
+      await tester.pump();
+      expect(c.text, isEmpty);
+      final field = fieldRect(tester);
+      expect(
+        layer(tester),
+        paints..something((method, arguments) {
+          if (method != #drawRRect) return false;
+          final shape = arguments[0] as RRect;
+          return shape.left == field.left - 8 && shape.right == field.right + 8;
+        }),
       );
     });
   });

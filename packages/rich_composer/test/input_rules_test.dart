@@ -109,6 +109,21 @@ void main() {
     expect(c.richValue, RichValue('*a* b', [Entity(TypeIds.bold, 4, 5)]));
   });
 
+  test('a style typed around monospace wraps it', () {
+    final c = RichComposerController();
+    c.type('**run `npm`');
+    expect(c.richValue, RichValue('**run npm', [Entity(TypeIds.code, 6, 9)]));
+    // The rule ended monospace, so the closing stars are outside it.
+    c.type(' now**');
+    expect(
+      c.richValue,
+      RichValue('run npm now', [
+        Entity(TypeIds.bold, 0, 11),
+        Entity(TypeIds.code, 4, 7),
+      ]),
+    );
+  });
+
   test('inert inside monospace, on whitespace and in snake_case', () {
     final c = RichComposerController();
     c.toggle(TypeIds.code);

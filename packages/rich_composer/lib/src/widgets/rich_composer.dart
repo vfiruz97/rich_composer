@@ -9,8 +9,11 @@ import '../controller.dart';
 import '../feature.dart';
 import '../suggestions.dart';
 import '../toolbar_item.dart';
+import '../trigger.dart';
 import 'context_menu.dart';
 import 'decorations.dart';
+import 'exit_keys.dart';
+import 'material_ui_bridge.dart';
 import 'shortcuts.dart';
 import 'suggestions_host.dart';
 import 'toolbar_host.dart';
@@ -68,6 +71,8 @@ class RichComposer extends StatefulWidget {
     this.contextMenuBuilder,
     this.suggestionsBuilder,
     this.suggestionPlacement = SuggestionPlacement.aboveField,
+    this.suggestionsMaxWidth = 360,
+    this.suggestionsMaxHeight = 240,
     this.enabled = true,
     this.readOnly = false,
     this.autofocus = false,
@@ -75,6 +80,15 @@ class RichComposer extends StatefulWidget {
     this.inputFormatters,
     this.contentInsertionConfiguration,
     this.submitDetected = false,
+    this.exitKeys = true,
+    this.cursorWidth = 1.5,
+    this.cursorHeight,
+    this.cursorRadius,
+    this.cursorColor,
+    this.materialTheme,
+    this.onTap,
+    this.autocorrect = true,
+    this.enableSuggestions = true,
   });
 
   /// Holds the value. Create one to read the text, format it or set features.
@@ -164,6 +178,13 @@ class RichComposer extends StatefulWidget {
   /// Where the suggestion popup goes.
   final SuggestionPlacement suggestionPlacement;
 
+  /// Largest width of the suggestion popup. Above the field it is as wide
+  /// as the field up to this; `double.infinity` makes it the field's width.
+  final double suggestionsMaxWidth;
+
+  /// Largest height of the suggestion popup, after which it scrolls.
+  final double suggestionsMaxHeight;
+
   /// Whether the field accepts input.
   final bool enabled;
 
@@ -182,6 +203,36 @@ class RichComposer extends StatefulWidget {
   /// Whether entities found by detectors, such as typed web addresses, are
   /// part of the value given to [onSubmit].
   final bool submitDetected;
+
+  /// Whether the arrow keys leave a block or a style at the edge of the
+  /// text. See [RichComposerShortcuts.exitKeys].
+  final bool exitKeys;
+
+  /// Thickness of the caret.
+  final double cursorWidth;
+
+  /// Height of the caret. Defaults to the height of the line.
+  final double? cursorHeight;
+
+  /// Corner radius of the caret.
+  final Radius? cursorRadius;
+
+  /// Colour of the caret. Defaults to the app's text selection theme.
+  final Color? cursorColor;
+
+  /// Called when the field is tapped.
+  final GestureTapCallback? onTap;
+
+  /// Whether the soft keyboard corrects words as they are typed.
+  final bool autocorrect;
+
+  /// Whether the soft keyboard shows word suggestions.
+  final bool enableSuggestions;
+
+  /// The `material_ui` theme of the field, its toolbar and its popup, for
+  /// an app that builds its screens with Flutter's own Material library and
+  /// so has no `material_ui` theme of its own. See [MaterialUiBridge].
+  final ThemeData? materialTheme;
 
   /// Receives images and other files inserted from the keyboard or the
   /// clipboard. The composer does not handle them itself.
@@ -205,6 +256,11 @@ class RichComposerState extends State<RichComposer> {
   StreamSubscription<RichChange>? _subscription;
   StreamSubscription<RichValue>? _submissions;
   SuggestionsController? _suggestions;
+  RichComposerController? _watched;
+
+  /// Whether a block waits in the empty field: the hint would sit inside
+  /// its panel as if it were the block's text.
+  bool _hideHint = false;
 
   FocusNode get _focusNode =>
       widget.focusNode ?? (_ownFocusNode ??= FocusNode());
@@ -242,10 +298,35 @@ class RichComposerState extends State<RichComposer> {
     );
     _suggestions?.dispose();
     _suggestions = SuggestionsController(controller);
+    _watched?.removeListener(_onValue);
+    _watched = controller..addListener(_onValue);
+    _hideHint = _blockWaitsInEmptyField;
+  }
+
+  bool get _blockWaitsInEmptyField =>
+      controller.text.isEmpty && controller.pendingBlocks.isNotEmpty;
+
+  void _onValue() {
+    final hide = _blockWaitsInEmptyField;
+    if (hide != _hideHint) setState(() => _hideHint = hide);
+  }
+
+  InputDecoration _hidingHint(InputDecoration decoration) {
+    if (!_hideHint) return decoration;
+    // Hidden, not removed, so the field keeps its height.
+    final hint = decoration.hint;
+    return hint != null
+        ? decoration.copyWith(hint: Opacity(opacity: 0, child: hint))
+        : decoration.copyWith(
+            hintStyle: (decoration.hintStyle ?? const TextStyle()).copyWith(
+              color: const Color(0x00000000),
+            ),
+          );
   }
 
   @override
   void dispose() {
+    _watched?.removeListener(_onValue);
     _subscription?.cancel();
     _submissions?.cancel();
     _suggestions?.dispose();
@@ -286,7 +367,8 @@ class RichComposerState extends State<RichComposer> {
       };
 
   /// Enter picks the highlighted suggestion while the popup is open and
-  /// submits otherwise. Arrow keys, Tab and Escape drive the popup.
+  /// submits otherwise. Arrow keys, Tab and Escape drive the popup; with no
+  /// popup the arrow keys leave a block or a style at the edge of the text.
   Map<ComposerShortcut, ComposerCommand> get _keyBindings {
     bool notComposing(RichComposerController c) =>
         !c.value.composing.isValid || c.value.composing.isCollapsed;
@@ -307,12 +389,23 @@ class RichComposerState extends State<RichComposer> {
 
     ComposerCommand popup(
       String id,
-      void Function(SuggestionsController) run,
-    ) => ComposerCommand(
-      id: id,
-      isEnabled: (_) => _popupOpen,
-      run: (_) => run(_suggestions!),
-    );
+      void Function(SuggestionsController) run, {
+      bool Function()? when,
+      ComposerCommand? otherwise,
+    }) {
+      bool active() => _popupOpen && (when?.call() ?? true);
+      final fallback = widget.exitKeys ? otherwise : null;
+      return ComposerCommand(
+        id: id,
+        isEnabled: (c) => active() || (fallback?.isEnabled?.call(c) ?? false),
+        run: (c) => active() ? run(_suggestions!) : fallback?.run(c),
+      );
+    }
+
+    // In a strip the items sit side by side, so the horizontal arrows move
+    // the highlight as well.
+    bool strip() =>
+        _suggestions?.trigger?.spec.layout == SuggestionLayout.strip;
 
     const plain = [
       ComposerShortcut(LogicalKeyboardKey.enter),
@@ -327,10 +420,24 @@ class RichComposerState extends State<RichComposer> {
       const ComposerShortcut(LogicalKeyboardKey.arrowDown): popup(
         'suggestions.next',
         (s) => s.moveHighlight(1),
+        otherwise: exitCommand(forward: true, vertical: true),
       ),
       const ComposerShortcut(LogicalKeyboardKey.arrowUp): popup(
         'suggestions.previous',
         (s) => s.moveHighlight(-1),
+        otherwise: exitCommand(forward: false, vertical: true),
+      ),
+      const ComposerShortcut(LogicalKeyboardKey.arrowRight): popup(
+        'suggestions.right',
+        (s) => s.moveHighlight(1),
+        when: strip,
+        otherwise: exitCommand(forward: true, vertical: false),
+      ),
+      const ComposerShortcut(LogicalKeyboardKey.arrowLeft): popup(
+        'suggestions.left',
+        (s) => s.moveHighlight(-1),
+        when: strip,
+        otherwise: exitCommand(forward: false, vertical: false),
       ),
       const ComposerShortcut(LogicalKeyboardKey.tab): popup(
         'suggestions.pick',
@@ -352,20 +459,31 @@ class RichComposerState extends State<RichComposer> {
       controller: controller,
       focusNode: _focusNode,
       scrollController: _scroll,
-      contextMenuBuilder:
-          widget.contextMenuBuilder ??
-          (context, editableTextState) => RichContextMenu(
-            controller: controller,
-            editableTextState: editableTextState,
-            items: items,
-          ),
+      // The menu is built in the app's overlay, outside the bridge below.
+      contextMenuBuilder: (context, editableTextState) => MaterialUiBridge(
+        theme: widget.materialTheme,
+        child:
+            widget.contextMenuBuilder?.call(context, editableTextState) ??
+            RichContextMenu(
+              controller: controller,
+              editableTextState: editableTextState,
+              items: items,
+            ),
+      ),
       minLines: widget.minLines,
       maxLines: widget.maxLines,
       style: widget.style,
+      cursorWidth: widget.cursorWidth,
+      cursorHeight: widget.cursorHeight,
+      cursorRadius: widget.cursorRadius,
+      cursorColor: widget.cursorColor,
       enabled: widget.enabled,
       readOnly: widget.readOnly,
       autofocus: widget.autofocus,
       textCapitalization: widget.textCapitalization,
+      onTap: widget.onTap,
+      autocorrect: widget.autocorrect,
+      enableSuggestions: widget.enableSuggestions,
       inputFormatters: widget.inputFormatters,
       contentInsertionConfiguration: widget.contentInsertionConfiguration,
       keyboardType: TextInputType.multiline,
@@ -375,19 +493,30 @@ class RichComposerState extends State<RichComposer> {
       // Keep focus and the soft keyboard after sending.
       onEditingComplete: submitsFromKeyboard ? () {} : null,
       onSubmitted: submitsFromKeyboard ? (_) => submit() : null,
-      decoration:
-          widget.decoration ??
-          InputDecoration(
-            hintText: widget.placeholder,
-            // Room for the quote bar and block panels beside the text.
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 12,
+      decoration: _hidingHint(
+        widget.decoration ??
+            InputDecoration(
+              hintText: widget.placeholder,
+              // Room for the quote bar and block panels beside the text.
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 12,
+              ),
             ),
-          ),
+      ),
     );
 
-    final decorated = RichDecorations(controller: controller, child: field);
+    // Read below the bridge, which may supply the theme. Behind the text,
+    // opaque panel colours leave it readable; a fill would cover them.
+    final decorated = Builder(
+      builder: (context) => RichDecorations(
+        controller: controller,
+        paintBehindText:
+            !(widget.decoration?.filled ??
+                InputDecorationTheme.of(context).filled),
+        child: field,
+      ),
+    );
 
     Widget body = RichToolbarHost(
       controller: controller,
@@ -400,6 +529,8 @@ class RichComposerState extends State<RichComposer> {
         suggestions: _suggestions!,
         focusNode: _focusNode,
         placement: widget.suggestionPlacement,
+        maxWidth: widget.suggestionsMaxWidth,
+        maxHeight: widget.suggestionsMaxHeight,
         builder: widget.suggestionsBuilder,
         child: decorated,
       ),
@@ -423,11 +554,15 @@ class RichComposerState extends State<RichComposer> {
       );
     }
 
-    return RichComposerShortcuts(
-      controller: controller,
-      shortcuts: widget.shortcuts,
-      extraShortcuts: _keyBindings,
-      child: body,
+    return MaterialUiBridge(
+      theme: widget.materialTheme,
+      child: RichComposerShortcuts(
+        controller: controller,
+        shortcuts: widget.shortcuts,
+        extraShortcuts: _keyBindings,
+        exitKeys: widget.exitKeys,
+        child: body,
+      ),
     );
   }
 }

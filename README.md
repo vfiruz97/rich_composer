@@ -24,6 +24,7 @@ RichComposer(controller: controller, onSubmit: send)
 - Optional quote and code blocks.
 - Undo, redo, copy and paste that keep formatting.
 - JSON, Markdown and HTML output.
+- A read-only widget that draws a sent message like the composer did.
 - Every piece of UI is replaceable and follows the app's theme.
 
 ## Packages

@@ -41,6 +41,25 @@ void main() {
       expect(state.renderEditable.text!.toPlainText(), c.text);
     });
 
+    testWidgets('monospace combines with bold and italic', (tester) async {
+      final c = RichComposerController(
+        value: RichValue('a mono b', [
+          Entity(TypeIds.code, 2, 6),
+          bold(2, 4),
+          Entity(TypeIds.italic, 4, 6),
+        ]),
+      );
+      addTearDown(c.dispose);
+      await tester.pumpWidget(app(TextField(controller: c)));
+      final spans = paintedSpans(tester);
+      expect(spans.map((s) => s.text), ['a ', 'mo', 'no', ' b']);
+      expect(spans[1].style?.fontFamily, 'monospace');
+      expect(spans[1].style?.fontWeight, FontWeight.bold);
+      expect(spans[2].style?.fontFamily, 'monospace');
+      expect(spans[2].style?.fontStyle, FontStyle.italic);
+      expect(spans[2].style?.fontWeight, isNot(FontWeight.bold));
+    });
+
     testWidgets('underline and strikethrough combine', (tester) async {
       final c = RichComposerController(
         value: RichValue('ab', [
@@ -116,6 +135,27 @@ void main() {
       await tester.pumpWidget(app(RichComposer(onChanged: (v) => changed = v)));
       await tester.enterText(find.byType(TextField), 'hello');
       expect(changed, RichValue('hello'));
+    });
+
+    testWidgets('has a thin caret that can be restyled', (tester) async {
+      await tester.pumpWidget(app(const RichComposer()));
+      EditableText field() => tester.widget(find.byType(EditableText));
+      expect(field().cursorWidth, 1.5);
+
+      await tester.pumpWidget(
+        app(
+          const RichComposer(
+            cursorWidth: 3,
+            cursorHeight: 18,
+            cursorRadius: Radius.circular(2),
+            cursorColor: Color(0xFF00AA00),
+          ),
+        ),
+      );
+      expect(field().cursorWidth, 3);
+      expect(field().cursorHeight, 18);
+      expect(field().cursorRadius, const Radius.circular(2));
+      expect(field().cursorColor, const Color(0xFF00AA00));
     });
 
     testWidgets('typing in the field keeps entities in place', (tester) async {

@@ -29,15 +29,23 @@ const commands = {
 
 const topics = ['flutter', 'dart', 'design', 'release'];
 
+class Emoji {
+  const Emoji(this.text, {this.tones = const []});
+  final String text;
+
+  /// Skin tone variants, offered as a second strip when the emoji is picked.
+  final List<String> tones;
+}
+
 const emoji = {
-  'smile': '😄',
-  'smirk': '😏',
-  'heart': '❤️',
-  'thumbsup': '👍',
-  'tada': '🎉',
-  'rocket': '🚀',
-  'fire': '🔥',
-  'wave': '👋',
+  'smile': Emoji('😄'),
+  'smirk': Emoji('😏'),
+  'heart': Emoji('❤️'),
+  'thumbsup': Emoji('👍', tones: ['👍🏻', '👍🏼', '👍🏽', '👍🏾', '👍🏿']),
+  'tada': Emoji('🎉'),
+  'rocket': Emoji('🚀'),
+  'fire': Emoji('🔥'),
+  'wave': Emoji('👋', tones: ['👋🏻', '👋🏼', '👋🏽', '👋🏾', '👋🏿']),
 };
 
 class Ticker {

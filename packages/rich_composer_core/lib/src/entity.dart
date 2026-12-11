@@ -62,6 +62,7 @@ class EntityType {
     this.excludes = const {},
     this.mergeAdjacent = false,
     this.singleLine = false,
+    this.literal = false,
     this.tokenDeleteMode = TokenDeleteMode.removeWhole,
   });
 
@@ -73,6 +74,7 @@ class EntityType {
     this.excludes = const {},
     this.mergeAdjacent = true,
     this.singleLine = false,
+    this.literal = false,
   })  : kind = EntityKind.style,
         tokenDeleteMode = TokenDeleteMode.removeWhole;
 
@@ -84,7 +86,8 @@ class EntityType {
   })  : kind = EntityKind.token,
         edges = EdgeBehavior.exclusive,
         mergeAdjacent = false,
-        singleLine = true;
+        singleLine = true,
+        literal = false;
 
   /// Creates a block type that always covers whole lines.
   const EntityType.block(
@@ -94,6 +97,7 @@ class EntityType {
         edges = EdgeBehavior.inclusive,
         mergeAdjacent = false,
         singleLine = false,
+        literal = false,
         tokenDeleteMode = TokenDeleteMode.removeWhole;
 
   /// The rules used for an id that is not registered: an opaque style that
@@ -134,6 +138,11 @@ class EntityType {
   /// growing it (inline code, links).
   final bool singleLine;
 
+  /// Whether text inside the range is taken as typed: a typing rule whose
+  /// delimiters lie inside it does not fire, and a paste into it keeps only
+  /// its text (inline code).
+  final bool literal;
+
   /// What backspace does right after a token of this type.
   final TokenDeleteMode tokenDeleteMode;
 
@@ -160,6 +169,7 @@ class EntityType {
     Set<String>? excludes,
     bool? mergeAdjacent,
     bool? singleLine,
+    bool? literal,
     TokenDeleteMode? tokenDeleteMode,
   }) =>
       EntityType(
@@ -169,6 +179,7 @@ class EntityType {
         excludes: excludes ?? this.excludes,
         mergeAdjacent: mergeAdjacent ?? this.mergeAdjacent,
         singleLine: singleLine ?? this.singleLine,
+        literal: literal ?? this.literal,
         tokenDeleteMode: tokenDeleteMode ?? this.tokenDeleteMode,
       );
 

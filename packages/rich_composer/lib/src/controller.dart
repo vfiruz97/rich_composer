@@ -429,6 +429,162 @@ class RichComposerController extends TextEditingController {
     return null;
   }
 
+  /// The blocks that start with the next typed character, by type id, with
+  /// the data their entity will get.
+  ///
+  /// A block cannot exist on an empty line. After a block is toggled there,
+  /// or its marker typed, it waits here until a character arrives.
+  /// `RichDecorations` draws its panel on the caret's line meanwhile.
+  ///
+  /// ```dart
+  /// controller.toggle(TypeIds.quote); // on an empty line
+  /// print(controller.pendingBlocks.keys); // (quote)
+  /// ```
+  Map<String, Map<String, Object?>> get pendingBlocks {
+    final pending = _pending;
+    final s = selection;
+    if (pending == null || pending.isEmpty || !s.isValid || !s.isCollapsed) {
+      return const {};
+    }
+    final text = _rich.text;
+    final caret = s.start;
+    if (caret > text.length ||
+        !isLineStart(text, caret) ||
+        !isLineEnd(text, caret)) {
+      return const {};
+    }
+    final types = _registry.types;
+    return {
+      for (final id in pending)
+        if (types.typeOf(id).kind == EntityKind.block &&
+            _blockAt(id, caret) == null)
+          id: _pendingData[id] ?? const {},
+    };
+  }
+
+  // ---- leaving ----
+
+  /// The block that holds the caret and reaches the edge of the text on the
+  /// caret's line: the end of the text when [forward], its start otherwise.
+  Entity? _edgeBlock(int caret, bool forward) {
+    final text = _rich.text;
+    final types = _registry.types;
+    for (final e in _rich.entities) {
+      if (types.typeOf(e.type).kind != EntityKind.block ||
+          e.start > caret ||
+          caret > e.end) {
+        continue;
+      }
+      final atEdge = forward
+          ? e.end == text.length && lineEndOf(text, caret) == text.length
+          : e.start == 0 && lineStartOf(text, caret) == 0;
+      if (atEdge) return e;
+    }
+    return null;
+  }
+
+  bool get _canLeave {
+    final v = value;
+    return v.selection.isValid &&
+        v.selection.isCollapsed &&
+        (!v.composing.isValid || v.composing.isCollapsed);
+  }
+
+  /// Whether [exitForward] would do anything.
+  bool get canExitForward {
+    if (!_canLeave) return false;
+    final caret = selection.start;
+    if (_edgeBlock(caret, true) != null) return true;
+    return caret == _rich.text.length &&
+        (_pending ?? _inheritedAt(caret)).isNotEmpty;
+  }
+
+  /// Whether [exitBackward] would do anything.
+  bool get canExitBackward {
+    if (!_canLeave) return false;
+    final caret = selection.start;
+    if (_edgeBlock(caret, false) != null) return true;
+    return caret == 0 && (_pending ?? _inheritedAt(caret)).isNotEmpty;
+  }
+
+  /// Moves the caret out of what it is in, towards the end of the text.
+  ///
+  /// On the last line of a block that ends the text, a new line is added
+  /// after the block and the caret goes there. At the very end of the text
+  /// inside a style, the style stops applying to what is typed next.
+  /// `RichComposerShortcuts` binds the down and right arrow keys to this, so
+  /// a quote, a code block or monospace at the end of a message can be left
+  /// from the keyboard.
+  ///
+  /// Returns false, and changes nothing, when there is nothing to leave.
+  ///
+  /// ```dart
+  /// if (!controller.exitForward()) moveCaretDown();
+  /// ```
+  bool exitForward() => _exit(true);
+
+  /// Moves the caret out of what it is in, towards the start of the text.
+  ///
+  /// On the first line of a block that starts the text, a new line is added
+  /// before the block and the caret goes there. `RichComposerShortcuts`
+  /// binds the up and left arrow keys to this.
+  ///
+  /// Returns false, and changes nothing, when there is nothing to leave.
+  ///
+  /// ```dart
+  /// controller.exitBackward();
+  /// ```
+  bool exitBackward() => _exit(false);
+
+  /// Whether [dropPending] would do anything: the caret is at the start of
+  /// the text, on an empty line, with a block or a style waiting for the
+  /// next character.
+  bool get canDropPending {
+    if (!_canLeave || selection.start != 0) return false;
+    final pending = _pending;
+    return pending != null && pending.isNotEmpty && isLineEnd(_rich.text, 0);
+  }
+
+  /// Drops the block and the styles that wait for the next character at
+  /// the start of the text, where there is nothing left to delete.
+  /// `RichComposerShortcuts` binds Backspace to this, so an empty code
+  /// block, quote or style goes away with one more press.
+  ///
+  /// Returns false, and changes nothing, when nothing waits there.
+  ///
+  /// ```dart
+  /// controller.toggle(TypeIds.quote); // in an empty field
+  /// controller.dropPending(); // the quote is gone again
+  /// ```
+  bool dropPending() {
+    if (!canDropPending) return false;
+    _pending = {};
+    notifyListeners();
+    return true;
+  }
+
+  bool _exit(bool forward) {
+    if (!(forward ? canExitForward : canExitBackward)) return false;
+    final text = _rich.text;
+    if (_edgeBlock(selection.start, forward) == null) {
+      // Same offset, but what is typed next starts plain.
+      _pending = {};
+      notifyListeners();
+      return true;
+    }
+    // Written directly: an insertion at the edge of a block would grow it.
+    _commit(
+      forward
+          ? RichValue('$text\n', _rich.entities)
+          : RichValue('\n$text', [
+              for (final e in _rich.entities) e.moved(e.start + 1, e.end + 1),
+            ]),
+      TextSelection.collapsed(offset: forward ? text.length + 1 : 0),
+      ChangeCause.command,
+    );
+    return true;
+  }
+
   // ---- formatting ----
 
   /// Toggles style [typeId] on the selection.
@@ -698,9 +854,21 @@ class RichComposerController extends TextEditingController {
 
   /// Replaces the active trigger's text with the result of picking [item].
   /// [state] must be the current value of [activeTrigger].
-  void pickSuggestion(TriggerState state, Object? item) {
+  void pickSuggestion(TriggerState state, Object? item) =>
+      applySuggestion(state, state.spec.pick(item, state.query));
+
+  /// Applies [result] to the active trigger's text. [state] must be the
+  /// current value of [activeTrigger].
+  ///
+  /// A [ShowSuggestions] result changes nothing here; it is the popup that
+  /// shows the new items.
+  ///
+  /// ```dart
+  /// controller.applySuggestion(state, const InsertText('👍'));
+  /// ```
+  void applySuggestion(TriggerState state, TriggerResult result) {
     if (_trigger.value != state) return;
-    _applyTriggerResult(state.spec.pick(item, state.query), state.range, true);
+    _applyTriggerResult(result, state.range, true);
   }
 
   /// Closes the active trigger without changing the text. It stays closed
@@ -728,6 +896,14 @@ class RichComposerController extends TextEditingController {
       case SubmitNow():
         insertText('', replacing: range);
         _submissions.add(result.value);
+      case CloseSuggestions():
+        if (result.removeText) {
+          insertText('', replacing: range);
+        } else {
+          dismissTrigger();
+        }
+      case ShowSuggestions():
+        break;
     }
   }
 
@@ -939,12 +1115,20 @@ class RichComposerController extends TextEditingController {
       next = _styleInserted(next, edit, _pending);
     }
     final before = _trigger.value;
+    // A deletion that empties the text, or joins two lines, leaves behind
+    // what was waiting for the next character: the block or the styles
+    // belonged to text that is gone.
+    final dropsPending =
+        !isComposing &&
+        edit.replacement.isEmpty &&
+        (next.text.isEmpty ||
+            old.text.substring(edit.start, edit.end).contains('\n'));
     _commit(
       next,
       selection,
       ChangeCause.input,
       composing: composing,
-      keepPending: true,
+      keepPending: !dropsPending,
     );
 
     if (!isComposing &&
@@ -1056,13 +1240,15 @@ class RichComposerController extends TextEditingController {
   }
 
   /// Whether text put in `[start, end)` lands inside a type that takes no
-  /// formatting, such as inline code.
+  /// pasted formatting: literal text such as inline code, or a type that
+  /// excludes every style, such as a code block.
   bool _plainOnly(int start, int end) {
     final types = _registry.types;
     for (final e in _rich.entities) {
       final type = types.typeOf(e.type);
       if (type.kind == EntityKind.token) continue;
-      if (!type.excludes.contains(EntityType.anyStyle) &&
+      if (!type.literal &&
+          !type.excludes.contains(EntityType.anyStyle) &&
           !type.excludes.contains(EntityType.any)) {
         continue;
       }

@@ -71,13 +71,24 @@ void main() {
   });
 
   test('is inert inside code and across a mention', () {
+    // A delimiter inside literal text is text, wherever the other one is.
     expect(run(bold, 'x **a**', [Entity('code', 0, 7)]), isNull);
-    expect(run(bold, '**a**', [Entity('code', 2, 3)]), isNull);
+    expect(run(bold, '**a**', [Entity('code', 2, 5)]), isNull);
+    expect(run(bold, '**a**', [Entity('code', 0, 3)]), isNull);
     final mention = Entity('mention', 2, 6, {'display': '@Ann'});
     expect(run(bold, '**@Ann**', [mention]), isNull);
-    // Monospace is exclusive: it replaces the styles under it.
-    expect(run(code, '`x`', [Entity('bold', 0, 3)]),
-        RichValue('x', [Entity('code', 0, 1)]));
+  });
+
+  test('wraps code that lies between the delimiters', () {
+    expect(
+      run(bold, '**a**', [Entity('code', 2, 3)]),
+      RichValue('a', [Entity('bold', 0, 1), Entity('code', 0, 1)]),
+    );
+    // Monospace combines with the styles under it.
+    expect(
+      run(code, '`x`', [Entity('bold', 0, 3)]),
+      RichValue('x', [Entity('bold', 0, 1), Entity('code', 0, 1)]),
+    );
   });
 }
 

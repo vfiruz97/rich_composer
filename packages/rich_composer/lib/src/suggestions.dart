@@ -118,10 +118,23 @@ class SuggestionsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Picks [item], replacing the trigger text.
+  /// Picks [item]: the trigger text is replaced, or, when the pick leads to
+  /// a second level ([ShowSuggestions]), [items] are.
   void pick(Object? item) {
     final state = _trigger;
-    if (state != null) composer.pickSuggestion(state, item);
+    if (state == null) return;
+    final result = state.spec.pick(item, state.query);
+    if (result is ShowSuggestions) {
+      // A search still running would overwrite the new level.
+      _debounce?.cancel();
+      _sequence++;
+      _items = result.items;
+      _highlighted = 0;
+      _loading = false;
+      notifyListeners();
+      return;
+    }
+    composer.applySuggestion(state, result);
   }
 
   /// Picks the highlighted item. Returns false when there is none.
