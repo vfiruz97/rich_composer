@@ -21,7 +21,10 @@ import 'standard_types.dart';
 /// | codeBlock | a fenced block with an optional language |
 ///
 /// A line break is a line break; there are no paragraphs, headings or lists.
-/// Characters that would read as syntax are escaped with a backslash.
+/// Characters that would read as syntax are escaped with a backslash,
+/// except in a web address that stands between spaces or line edges, such
+/// as `https://example.com/a_b`. That is written as typed, as renderers
+/// that link bare addresses expect, and read back as typed.
 ///
 /// Markdown is not lossless. Whitespace at the edges of a styled range is
 /// left unstyled, because `** bold **` is not emphasis. Tokens and app types
@@ -192,7 +195,11 @@ class MarkdownCodec extends RichCodec<String> {
         if (e.start < lineEnd && e.end > lineStart) e,
     ];
     if (here.isEmpty) {
-      return _escape(text.substring(lineStart, lineEnd), true);
+      return _escape(
+        text.substring(lineStart, lineEnd),
+        true,
+        atLineEnd: true,
+      );
     }
 
     // Cut the line where an entity starts or ends and where whitespace
@@ -318,7 +325,9 @@ class MarkdownCodec extends RichCodec<String> {
       switch (t.kind) {
         case _OutKind.text:
           if (!t.raw) {
-            out.write(_escape(t.text, i == 0));
+            out.write(
+              _escape(t.text, i == 0, atLineEnd: i == tokens.length - 1),
+            );
           } else {
             out.write(_codeSpan(t.text));
           }
@@ -391,14 +400,54 @@ class MarkdownCodec extends RichCodec<String> {
 
   static const String _special = r'\*_~`|[]<';
 
-  String _escape(String s, bool atLineStart) {
+  /// A web address that a renderer links as it stands. It holds no
+  /// character that could end it early or open other syntax, so it can be
+  /// written without escapes.
+  static final RegExp _bareUrl = RegExp(
+    r'''(?:https?://|www\.)[^\s<>"'`\[\]|\\]+''',
+    caseSensitive: false,
+  );
+
+  /// The bare address at [i] in [s], if one starts there and stands alone:
+  /// whitespace or a line edge on both sides, and no `*`, `_` or `~` last. [atLineStart] and [atLineEnd]
+  /// say whether the ends of [s] are line edges.
+  static Match? _bareUrlAt(
+    String s,
+    int i, {
+    required bool atLineStart,
+    required bool atLineEnd,
+  }) {
+    final before = i == 0 ? atLineStart : _isSpace(s.codeUnitAt(i - 1));
+    if (!before) return null;
+    final m = _bareUrl.matchAsPrefix(s, i);
+    if (m == null) return null;
+    // A delimiter at the end may close a style around the address.
+    if ('*_~'.contains(s[m.end - 1])) return null;
+    final after = m.end == s.length ? atLineEnd : _isSpace(s.codeUnitAt(m.end));
+    return after ? m : null;
+  }
+
+  String _escape(String s, bool atLineStart, {bool atLineEnd = false}) {
     final out = StringBuffer();
-    for (var i = 0; i < s.length; i++) {
+    var i = 0;
+    while (i < s.length) {
+      final url = _bareUrlAt(
+        s,
+        i,
+        atLineStart: atLineStart,
+        atLineEnd: atLineEnd,
+      );
+      if (url != null) {
+        out.write(url[0]);
+        i = url.end;
+        continue;
+      }
       final c = s[i];
       if (_special.contains(c) || (i == 0 && atLineStart && c == '>')) {
         out.write('\\');
       }
       out.write(c);
+      i++;
     }
     return out.toString();
   }
@@ -611,6 +660,17 @@ class _Inline {
 
     var i = 0;
     while (i < s.length) {
+      final url = MarkdownCodec._bareUrlAt(
+        s,
+        i,
+        atLineStart: true,
+        atLineEnd: true,
+      );
+      if (url != null) {
+        plain.write(url[0]);
+        i = url.end;
+        continue;
+      }
       final c = s[i];
       if (c == '\\' && i + 1 < s.length && _punctuation.hasMatch(s[i + 1])) {
         plain.write(s[i + 1]);

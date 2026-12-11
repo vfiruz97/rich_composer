@@ -69,6 +69,10 @@ Checklist:
 
 - [ ] Const constructor. Every part that can be unwanted has a flag
       (`shortcuts`, `markdown`), matching the built-in features.
+- [ ] Every string the user sees (toolbar label and tooltip, hint, button
+      text) is a constructor parameter with an English default, such as
+      `label = 'Highlight'`, so an app can translate it. Test that a given
+      label reaches the drawn tooltip.
 - [ ] Drawing goes through `SpanStyler`; colours come from
       `RichComposerTheme`, never a literal. A background is an
       `EntityDecoration` returned from the styler, not a text

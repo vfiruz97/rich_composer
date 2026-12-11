@@ -1,5 +1,13 @@
 ## Unreleased
 
+- **Breaking:** `MarkdownCodec` writes a web address that stands between
+  spaces or line edges as typed, without backslash escapes:
+  `https://ex.com/a_b`, not `https://ex.com/a\_b`. Renderers that link bare
+  addresses then link the right one, and plain-text readers see no
+  backslashes. It reads such an address as typed too, with no styles
+  inside. An address ending in `*`, `_` or `~`, or one next to other text,
+  is escaped as before. Older output still reads the same.
+
 ## 0.2.0
 
 - `MarkdownCodec.tokenLinks` writes chosen token types as links with an

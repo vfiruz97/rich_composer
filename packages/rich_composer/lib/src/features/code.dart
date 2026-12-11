@@ -22,7 +22,14 @@ import '../toolbar_item.dart';
 /// ```
 class CodeFeature extends ComposerFeature {
   /// Creates the feature.
-  const CodeFeature({this.shortcuts = true, this.markdown = true});
+  const CodeFeature({
+    this.shortcuts = true,
+    this.markdown = true,
+    this.label = 'Monospace',
+  });
+
+  /// The toolbar label and tooltip.
+  final String label;
 
   /// Whether typing backticks around text applies the style.
   final bool markdown;
@@ -58,10 +65,10 @@ class CodeFeature extends ComposerFeature {
       );
     }
     registry.toolbarItem(
-      const ToolbarItem.toggle(
+      ToolbarItem.toggle(
         typeId: TypeIds.code,
         icon: Icons.code,
-        label: 'Monospace',
+        label: label,
         order: 50,
       ),
     );

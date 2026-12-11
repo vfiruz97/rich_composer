@@ -30,6 +30,7 @@ class LinkFeature extends ComposerFeature {
     this.normalizer = defaultNormalizer,
     this.shortcuts = true,
     this.detect = false,
+    this.label = 'Link',
     this.hintText = 'Enter URL',
     this.backLabel = 'Back',
     this.applyLabel = 'Apply link',
@@ -38,6 +39,9 @@ class LinkFeature extends ComposerFeature {
 
   /// Validates and cleans up a typed URL.
   final LinkNormalizer normalizer;
+
+  /// The toolbar label and tooltip.
+  final String label;
 
   /// Whether web addresses typed in the text are drawn as links.
   ///
@@ -168,7 +172,7 @@ class LinkFeature extends ComposerFeature {
         id: TypeIds.link,
         typeId: TypeIds.link,
         icon: Icons.link,
-        label: 'Link',
+        label: label,
         order: 100,
         panelBuilder: (context, scope) =>
             LinkPanel(scope: scope, feature: this),

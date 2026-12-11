@@ -9,7 +9,13 @@ import '../toolbar_item.dart';
 /// one step. Tokens and blocks are kept. Shortcut: Mod+Shift+N.
 class ClearFormattingFeature extends ComposerFeature {
   /// Creates the feature.
-  const ClearFormattingFeature({this.shortcuts = true});
+  const ClearFormattingFeature({
+    this.shortcuts = true,
+    this.label = 'Clear formatting',
+  });
+
+  /// The toolbar label and tooltip.
+  final String label;
 
   /// Id of the command and of the toolbar item.
   static const String commandId = 'clearFormatting';
@@ -33,10 +39,10 @@ class ClearFormattingFeature extends ComposerFeature {
       );
     }
     registry.toolbarItem(
-      const ToolbarItem(
+      ToolbarItem(
         id: commandId,
         icon: Icons.format_clear,
-        label: 'Clear formatting',
+        label: label,
         order: 900,
         onPressed: _run,
       ),

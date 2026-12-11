@@ -273,6 +273,18 @@ RichComposer(
 )
 ```
 
+Every label is a parameter with an English default, so the composer can be
+shown in any language: `label` on each feature (`boldLabel` and the rest on
+`BasicStylesFeature`), the link row's `hintText`, `backLabel`, `applyLabel`
+and `removeLabel`, and `formatMenuLabel` and `formatMenuBackLabel` on
+`RichComposer`. The system text menu (Copy, Paste) follows the app's
+localizations.
+
+```dart
+const BasicStylesFeature(boldLabel: 'Жирный', italicLabel: 'Курсив');
+const QuoteFeature(label: 'Цитата');
+```
+
 Colours come from `RichComposerTheme`, a `ThemeExtension` whose defaults are
 derived from the `ColorScheme`:
 
