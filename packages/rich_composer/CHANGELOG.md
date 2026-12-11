@@ -1,3 +1,15 @@
+## 0.3.0
+
+- Every toolbar label and tooltip can be translated: `label` on each
+  feature, and `boldLabel`, `italicLabel`, `underlineLabel` and
+  `strikethroughLabel` on `BasicStylesFeature`. `RichComposer` passes
+  `formatMenuLabel` and `formatMenuBackLabel` to the text field's menu.
+- The suggestion list scrolls only as far as needed to keep the highlight
+  in view, instead of centring it on every arrow press.
+- The arrow keys keep the highlighted suggestion in view with the mouse
+  resting over the list. A row scrolled under the pointer no longer takes
+  the highlight back; only moving the mouse does.
+
 ## 0.2.0
 
 - `RichComposer` works in an app that builds its screens with Flutter's own

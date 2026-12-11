@@ -140,6 +140,63 @@ void main() {
     );
   });
 
+  group('bare web addresses', () {
+    const codec = MarkdownCodec();
+    void golden(RichValue v, String md) {
+      expect(codec.encode(v), md);
+      expect(codec.decode(md), v);
+    }
+
+    test('are written as typed between spaces and line edges', () {
+      golden(
+        RichValue('see https://ex.com/a_b?x=1*2~3 ok'),
+        'see https://ex.com/a_b?x=1*2~3 ok',
+      );
+      golden(RichValue('www.ex.ru/_x_y'), 'www.ex.ru/_x_y');
+      golden(
+        RichValue('HTTP://EX.COM/a_b\nnext', [Entity('quote', 0, 17)]),
+        '> HTTP://EX.COM/a_b\nnext',
+      );
+      golden(
+        RichValue('https://ex.com/a_b b', [Entity('bold', 19, 20)]),
+        'https://ex.com/a_b **b**',
+      );
+    });
+
+    test('are escaped where they do not stand alone', () {
+      // Inside a style, after punctuation, or followed by more text.
+      golden(
+        RichValue('https://ex.com/a_b', [Entity('bold', 0, 18)]),
+        r'**https://ex.com/a\_b**',
+      );
+      golden(RichValue('(https://ex.com/a_b)'), r'(https://ex.com/a\_b)');
+      golden(
+        RichValue('https://ex.com/a_b', [Entity('italic', 15, 18)]),
+        r'https://ex.com/_a\_b_',
+      );
+      // A delimiter last, which may close a style around the address.
+      golden(
+        RichValue('see www.ex.com', [Entity('bold', 0, 14)]),
+        '**see www.ex.com**',
+      );
+      golden(RichValue('www.ex.com/a_'), r'www.ex.com/a\_');
+      // A character that would end the address or open syntax.
+      golden(RichValue('https://ex.com/[a]_b'), r'https://ex.com/\[a\]\_b');
+    });
+
+    test('read as typed, with no styles inside', () {
+      expect(
+        codec.decode('go www.ex.com/*a*_b_c and *d*'),
+        RichValue('go www.ex.com/*a*_b_c and d', [Entity('italic', 26, 27)]),
+      );
+      // Escapes written by older versions still read as before.
+      expect(
+        codec.decode(r'https://ex.com/a\_b').text,
+        'https://ex.com/a_b',
+      );
+    });
+  });
+
   group('lossy by design', () {
     test('edge whitespace is left outside the delimiters', () {
       final v = RichValue(' ab  cd ', [Entity('bold', 0, 8)]);
@@ -297,6 +354,7 @@ void main() {
     const alphabet = [
       'a', 'b', 'c', ' ', ' ', '\n', '*', '_', '`', '~', '|', '[', ']', '(', //
       ')', r'\', '>', '<', '😀', 'é', '```', '**', '<u>', '\r\n', '#',
+      'https://', 'www.', '.', '/',
     ];
     for (final c in const [
       MarkdownCodec(),

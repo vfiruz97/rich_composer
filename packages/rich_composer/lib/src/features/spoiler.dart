@@ -13,7 +13,14 @@ import '../toolbar_item.dart';
 /// While editing the text stays readable and a tint marks the range.
 class SpoilerFeature extends ComposerFeature {
   /// Creates the feature.
-  const SpoilerFeature({this.shortcuts = true, this.markdown = true});
+  const SpoilerFeature({
+    this.shortcuts = true,
+    this.markdown = true,
+    this.label = 'Spoiler',
+  });
+
+  /// The toolbar label and tooltip.
+  final String label;
 
   /// Whether typing `||text||` applies the style.
   final bool markdown;
@@ -43,10 +50,10 @@ class SpoilerFeature extends ComposerFeature {
       );
     }
     registry.toolbarItem(
-      const ToolbarItem.toggle(
+      ToolbarItem.toggle(
         typeId: TypeIds.spoiler,
         icon: Icons.visibility_off_outlined,
-        label: 'Spoiler',
+        label: label,
         order: 60,
       ),
     );

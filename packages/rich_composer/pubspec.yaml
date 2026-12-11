@@ -3,7 +3,7 @@ description: >-
   A rich text input for composing messages: partial styles, atomic tokens such
   as mentions, trigger-based suggestions and a selection toolbar, built on a
   stock TextField.
-version: 0.2.0
+version: 0.3.0
 repository: https://github.com/vfiruz97/rich_composer/tree/main/packages/rich_composer
 
 environment:
@@ -14,7 +14,7 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: ^1.12.0
-  rich_composer_core: ^0.2.0
+  rich_composer_core: ^0.3.0
 
 # Local development uses the core from this repository. Pub ignores
 # overrides in apps that depend on the published package.

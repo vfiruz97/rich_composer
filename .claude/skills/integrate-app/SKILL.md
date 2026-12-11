@@ -71,6 +71,12 @@ If the app's form cannot be expressed, add an option to a codec here
       Put the codec, the feature list and the `material_ui` theme in one
       small file beside the page, not in a page that is already long.
 - [ ] Token search and rows reuse the app's own data and row widgets.
+- [ ] Labels in the app's language: `label` on each feature (and the
+      `BasicStylesFeature` labels), the link row's labels, and
+      `formatMenuLabel` and `formatMenuBackLabel` on `RichComposer`.
+- [ ] Look: the app's colours and font through `materialTheme`, with
+      `RichComposerTheme` colours, `typeStyles` and `typeDecorations`. Links
+      in the field drawn as the app's message list draws them.
 - [ ] Send: encode `controller.richValue`; collect token ids from the
       entities. Keep the app's own send checks and keys; set
       `submitBehavior` so the composer and the app do not both handle

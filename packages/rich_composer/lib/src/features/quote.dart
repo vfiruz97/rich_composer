@@ -25,7 +25,14 @@ import 'basic_styles.dart' show InputRuleIds;
 /// ```
 class QuoteFeature extends ComposerFeature {
   /// Creates the feature.
-  const QuoteFeature({this.shortcuts = true, this.markdown = true});
+  const QuoteFeature({
+    this.shortcuts = true,
+    this.markdown = true,
+    this.label = 'Quote',
+  });
+
+  /// The toolbar label and tooltip.
+  final String label;
 
   /// Whether the keyboard shortcut is registered.
   final bool shortcuts;
@@ -58,10 +65,10 @@ class QuoteFeature extends ComposerFeature {
       );
     }
     registry.toolbarItem(
-      const ToolbarItem.toggle(
+      ToolbarItem.toggle(
         typeId: TypeIds.quote,
         icon: Icons.format_quote,
-        label: 'Quote',
+        label: label,
         order: 70,
       ),
     );

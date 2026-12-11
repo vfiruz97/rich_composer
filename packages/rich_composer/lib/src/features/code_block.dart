@@ -25,7 +25,10 @@ import 'basic_styles.dart' show InputRuleIds;
 /// ```
 class CodeBlockFeature extends ComposerFeature {
   /// Creates the feature.
-  const CodeBlockFeature({this.markdown = true});
+  const CodeBlockFeature({this.markdown = true, this.label = 'Code block'});
+
+  /// The toolbar label and tooltip.
+  final String label;
 
   /// Whether typing a fence starts and ends a code block.
   final bool markdown;
@@ -48,10 +51,10 @@ class CodeBlockFeature extends ComposerFeature {
     );
     registry.command(ComposerCommand.toggle(TypeIds.codeBlock));
     registry.toolbarItem(
-      const ToolbarItem.toggle(
+      ToolbarItem.toggle(
         typeId: TypeIds.codeBlock,
         icon: Icons.terminal,
-        label: 'Code block',
+        label: label,
         order: 80,
       ),
     );
