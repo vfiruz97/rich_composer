@@ -42,7 +42,23 @@ class BasicStylesFeature extends ComposerFeature {
     this.shortcuts = true,
     this.markdown = true,
     this.underscoreUnderline = false,
+    this.boldLabel = 'Bold',
+    this.italicLabel = 'Italic',
+    this.underlineLabel = 'Underline',
+    this.strikethroughLabel = 'Strikethrough',
   });
+
+  /// The toolbar label and tooltip of bold.
+  final String boldLabel;
+
+  /// The toolbar label and tooltip of italic.
+  final String italicLabel;
+
+  /// The toolbar label and tooltip of underline.
+  final String underlineLabel;
+
+  /// The toolbar label and tooltip of strikethrough.
+  final String strikethroughLabel;
 
   /// Whether bold is available.
   final bool bold;
@@ -90,10 +106,10 @@ class BasicStylesFeature extends ComposerFeature {
       StandardTypes.bold,
       const SpanStyler.style(TextStyle(fontWeight: FontWeight.bold)),
       const ComposerShortcut.mod(LogicalKeyboardKey.keyB),
-      const ToolbarItem.toggle(
+      ToolbarItem.toggle(
         typeId: TypeIds.bold,
         icon: Icons.format_bold,
-        label: 'Bold',
+        label: boldLabel,
         order: 10,
       ),
     );
@@ -102,10 +118,10 @@ class BasicStylesFeature extends ComposerFeature {
       StandardTypes.italic,
       const SpanStyler.style(TextStyle(fontStyle: FontStyle.italic)),
       const ComposerShortcut.mod(LogicalKeyboardKey.keyI),
-      const ToolbarItem.toggle(
+      ToolbarItem.toggle(
         typeId: TypeIds.italic,
         icon: Icons.format_italic,
-        label: 'Italic',
+        label: italicLabel,
         order: 20,
       ),
     );
@@ -114,10 +130,10 @@ class BasicStylesFeature extends ComposerFeature {
       StandardTypes.underline,
       const SpanStyler.style(TextStyle(decoration: TextDecoration.underline)),
       const ComposerShortcut.mod(LogicalKeyboardKey.keyU),
-      const ToolbarItem.toggle(
+      ToolbarItem.toggle(
         typeId: TypeIds.underline,
         icon: Icons.format_underlined,
-        label: 'Underline',
+        label: underlineLabel,
         order: 30,
       ),
     );
@@ -126,10 +142,10 @@ class BasicStylesFeature extends ComposerFeature {
       StandardTypes.strike,
       const SpanStyler.style(TextStyle(decoration: TextDecoration.lineThrough)),
       const ComposerShortcut.mod(LogicalKeyboardKey.keyX, shift: true),
-      const ToolbarItem.toggle(
+      ToolbarItem.toggle(
         typeId: TypeIds.strike,
         icon: Icons.strikethrough_s,
-        label: 'Strikethrough',
+        label: strikethroughLabel,
         order: 40,
       ),
     );

@@ -59,6 +59,8 @@ class RichComposer extends StatefulWidget {
     this.minLines = 1,
     this.maxLines = 8,
     this.placeholder,
+    this.formatMenuLabel = 'Format',
+    this.formatMenuBackLabel = 'Back',
     this.decoration,
     this.style,
     this.leading = const [],
@@ -122,6 +124,14 @@ class RichComposer extends StatefulWidget {
 
   /// Hint shown while the field is empty.
   final String? placeholder;
+
+  /// The entry of the text field's menu that opens the formatting actions.
+  /// Ignored when [contextMenuBuilder] is given.
+  final String formatMenuLabel;
+
+  /// The entry of the formatting actions that returns to the text field's
+  /// own menu. Ignored when [contextMenuBuilder] is given.
+  final String formatMenuBackLabel;
 
   /// Decoration of the field. Defaults to the app's input decoration theme
   /// with [placeholder] as the hint.
@@ -468,6 +478,8 @@ class RichComposerState extends State<RichComposer> {
               controller: controller,
               editableTextState: editableTextState,
               items: items,
+              formatLabel: widget.formatMenuLabel,
+              backLabel: widget.formatMenuBackLabel,
             ),
       ),
       minLines: widget.minLines,

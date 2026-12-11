@@ -369,13 +369,19 @@ class _SuggestionItemState extends State<_SuggestionItem> {
   void didUpdateWidget(_SuggestionItem oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.highlighted && !oldWidget.highlighted) {
-      // Keep the highlight in view when it moves by keyboard.
+      // Keep the highlight in view when it moves by keyboard, scrolling
+      // only as far as needed: the rows stay still while it moves among
+      // the visible ones. Each call does nothing unless the row is past
+      // that edge.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
+        if (!mounted) return;
+        for (final policy in [
+          ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        ]) {
           Scrollable.ensureVisible(
             context,
-            alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
-            alignment: 0.5,
+            alignmentPolicy: policy,
             duration: const Duration(milliseconds: 80),
           );
         }
@@ -388,15 +394,19 @@ class _SuggestionItemState extends State<_SuggestionItem> {
     return Semantics(
       button: true,
       selected: widget.highlighted,
-      child: Material(
-        color: widget.highlighted ? widget.color : Colors.transparent,
-        child: InkWell(
-          canRequestFocus: false,
-          onTap: widget.onTap,
-          onHover: (hovering) {
-            if (hovering) widget.onHover();
-          },
-          child: widget.child,
+      // Only a moving pointer takes the highlight. A row scrolled under a
+      // resting pointer must not take it back from the keyboard.
+      child: MouseRegion(
+        onHover: (_) {
+          if (!widget.highlighted) widget.onHover();
+        },
+        child: Material(
+          color: widget.highlighted ? widget.color : Colors.transparent,
+          child: InkWell(
+            canRequestFocus: false,
+            onTap: widget.onTap,
+            child: widget.child,
+          ),
         ),
       ),
     );

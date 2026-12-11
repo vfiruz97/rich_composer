@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -165,6 +166,117 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     expect(sent.single.text, 'hi @Andrew');
   }, variant: desktop);
+
+  group('a long list', () {
+    final many = [for (var i = 0; i < 30; i++) 'U$i'];
+    final feature = MentionFeature<String>(
+      search: (_) => many,
+      debounce: Duration.zero,
+      toToken: (name) => TokenData(display: '@$name'),
+      itemBuilder: (context, name, highlighted) => Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text('user $name${highlighted ? ' *' : ''}'),
+      ),
+    );
+    final popup = find.byType(RichSuggestionList);
+
+    /// The highlighted row's number, after checking it is in view.
+    int highlighted(WidgetTester tester) {
+      final row = find.byWidgetPredicate(
+        (w) => w is Text && (w.data?.endsWith(' *') ?? false),
+      );
+      final text = tester.widget<Text>(row).data!;
+      final box = tester.getRect(popup);
+      final rect = tester.getRect(row);
+      expect(rect.top, greaterThanOrEqualTo(box.top - 0.5), reason: text);
+      expect(rect.bottom, lessThanOrEqualTo(box.bottom + 0.5), reason: text);
+      return int.parse(text.split(' ')[1].substring(1));
+    }
+
+    // A mouse resting over the list must not take the highlight back when
+    // rows scroll under it.
+    for (final (where, y) in [('top', 0.1), ('middle', 0.5), ('bottom', 0.9)]) {
+      testWidgets(
+        'the arrows keep the highlight in view, mouse at the $where',
+        (tester) async {
+          await pump(tester, features: [feature]);
+          await type(tester, '@');
+          final box = tester.getRect(popup);
+          final mouse = await tester.createGesture(
+            kind: PointerDeviceKind.mouse,
+          );
+          addTearDown(mouse.removePointer);
+          await mouse.addPointer(
+            location: box.topLeft + Offset(20, box.height * y),
+          );
+          await tester.pumpAndSettle();
+
+          var at = highlighted(tester);
+          expect(at, 0);
+          for (var i = 0; i < 15; i++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+            await tester.pumpAndSettle();
+            expect(highlighted(tester), ++at, reason: 'down');
+          }
+          while (at > 0) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+            await tester.pumpAndSettle();
+            expect(highlighted(tester), --at, reason: 'up');
+          }
+        },
+        variant: desktop,
+      );
+    }
+
+    testWidgets('the list scrolls only when the highlight would leave it', (
+      tester,
+    ) async {
+      await pump(tester, features: [feature]);
+      await type(tester, '@');
+      double offset() => tester
+          .state<ScrollableState>(
+            find.descendant(of: popup, matching: find.byType(Scrollable)),
+          )
+          .position
+          .pixels;
+      final box = tester.getRect(popup);
+
+      // Among the rows in view the list stays still.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(offset(), 0);
+
+      // Past the last row in view it scrolls just enough: the highlighted
+      // row sits at the bottom edge.
+      var at = highlighted(tester);
+      while (offset() == 0) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        at++;
+      }
+      expect(highlighted(tester), at);
+      final row = tester.getRect(find.text('user U$at *'));
+      // The text sits in 12 px of padding.
+      expect(row.bottom + 12, moreOrLessEquals(box.bottom, epsilon: 0.5));
+
+      // Going back up, the list stays until the top row is passed.
+      final scrolled = offset();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(offset(), scrolled);
+    }, variant: desktop);
+
+    testWidgets('moving the mouse over a row highlights it', (tester) async {
+      await pump(tester, features: [feature]);
+      await type(tester, '@');
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(find.text('user U2')));
+      await tester.pumpAndSettle();
+      expect(highlighted(tester), 2);
+    }, variant: desktop);
+  });
 
   testWidgets('Tab picks the highlighted item', (tester) async {
     final c = await pump(tester);

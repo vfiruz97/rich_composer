@@ -167,6 +167,11 @@ the reason in a sentence or two.
   cover them; colours must then be translucent. `RichComposer` reads the
   fill from its `InputDecoration` or the input decoration theme;
   `RichDecorations` paints over unless `paintBehindText` is set.
+- **Markdown writes a lone web address as typed.** Between spaces or line
+  edges, an address is not escaped, so a renderer that links bare
+  addresses gets the right one; the reader takes it as typed. An address
+  that ends in `*`, `_` or `~`, or touches other text, is escaped, because
+  a delimiter there may belong to a style around it.
 - **The hint is hidden while a block waits in the empty field.** Drawn in
   the block's panel it reads as the block's text. It is made transparent
   rather than removed, so the field does not change height.

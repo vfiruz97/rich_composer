@@ -287,6 +287,52 @@ void main() {
       expect(b.tooltipFor(TargetPlatform.windows), 'Bold (Ctrl+B)');
     }, variant: desktop);
 
+    testWidgets('every label can be given in the app\'s language', (
+      tester,
+    ) async {
+      final c = RichComposerController(
+        value: RichValue('hello world'),
+        features: const [
+          BasicStylesFeature(
+            boldLabel: 'Жирный',
+            italicLabel: 'Курсив',
+            underlineLabel: 'Подчёркнутый',
+            strikethroughLabel: 'Зачёркнутый',
+          ),
+          CodeFeature(label: 'Моноширинный'),
+          SpoilerFeature(label: 'Скрытый'),
+          LinkFeature(label: 'Ссылка'),
+          QuoteFeature(label: 'Цитата'),
+          CodeBlockFeature(label: 'Блок кода'),
+          ClearFormattingFeature(label: 'Очистить'),
+        ],
+      );
+      addTearDown(c.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(child: RichComposer(controller: c, autofocus: true)),
+          ),
+        ),
+      );
+      await tester.pump();
+      await select(tester, c, 0, 5);
+      for (final tooltip in [
+        'Жирный (⌘B)',
+        'Курсив (⌘I)',
+        'Подчёркнутый (⌘U)',
+        'Зачёркнутый (⇧⌘X)',
+        'Моноширинный (⇧⌘M)',
+        'Скрытый (⇧⌘P)',
+        'Ссылка (⌘K)',
+        'Цитата (⇧⌘B)',
+        'Блок кода',
+        'Очистить (⇧⌘N)',
+      ]) {
+        expect(find.byTooltip(tooltip), findsOneWidget, reason: tooltip);
+      }
+    }, variant: desktop);
+
     testWidgets('toolbarItems filters and toolbarBuilder replaces the widget', (
       tester,
     ) async {
@@ -538,6 +584,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(c.entities, [bold(0, 5)]);
       expect(find.text('✓ Bold'), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets('its own labels can be given to the composer', (tester) async {
+      final c = await pumpComposer(
+        tester,
+        build: (c) => RichComposer(
+          controller: c,
+          autofocus: true,
+          formatMenuLabel: 'Формат',
+          formatMenuBackLabel: 'Назад',
+        ),
+      );
+      await select(tester, c, 0, 5);
+      final state = tester.state<EditableTextState>(find.byType(EditableText));
+      state.showToolbar();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Формат'));
+      await tester.pumpAndSettle();
+      expect(find.text('Назад'), findsOneWidget);
     }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
     testWidgets('has no Format entry without a selection', (tester) async {
